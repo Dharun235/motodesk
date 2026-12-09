@@ -42,7 +42,7 @@ flowchart LR
 - **Interruptions:** when the caller talks over Maya, the in-flight generation is cancelled and the next turn tells Claude exactly what the caller heard before cutting in. History is append-only.
 - **Handoff:** the agent ends the Conversation Relay session with `handoffData`; Twilio calls `/handoff`, which `<Dial>`s the salesperson.
 
-Code map (about 400 lines):
+Code map (about 550 lines):
 
 | File | Role |
 |---|---|
