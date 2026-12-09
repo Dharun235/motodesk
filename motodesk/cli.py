@@ -10,7 +10,7 @@ load_dotenv()
 from motodesk.agent import Call  # noqa: E402
 
 
-async def chat(phone: str = "+910000000000") -> None:
+async def chat(phone: str = "text-mode") -> None:  # not a +E.164 number, so SMS is never really sent
     """REPL: your line is the caller's speech, printed tokens are what the caller would hear."""
 
     async def send(msg: dict) -> None:
