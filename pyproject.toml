@@ -1,13 +1,13 @@
 [project]
 name = "motodesk"
 version = "0.1.0"
-description = "Voice AI front desk for multi-brand bike showrooms (Twilio Conversation Relay + OpenAI)"
+description = "Voice AI front desk for multi-brand bike showrooms (Twilio Conversation Relay + Gemini)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
-    "openai>=3.66.0",
+    "google-genai>=3.8.0",
     "python-dotenv>=1.0",
     "python-multipart>=0.0.9",
     "twilio>=9.0",

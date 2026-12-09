@@ -1,4 +1,4 @@
-"""One phone call: stream OpenAI's reply to Conversation Relay token by token, run tools, handle barge-in."""
+"""One phone call: stream Gemini's reply to Conversation Relay token by token, run tools, handle barge-in."""
 
 import asyncio
 import json
@@ -6,13 +6,18 @@ import os
 from datetime import date
 from functools import cache
 
-import openai
+from google import genai
+from google.genai import errors, types
 
 from motodesk import tools
 from motodesk.store import BIKES, SHOWROOM
 
-MODEL = os.environ.get("MODEL", "gpt-5.4-mini")
-EFFORT = os.environ.get("REASONING_EFFORT", "low")  # voice needs fast first tokens; raise if answers get sloppy
+MODEL = os.environ.get("MODEL", "gemini-3.5-flash-lite")
+THINKING = os.environ.get("THINKING_LEVEL", "low").upper()  # voice needs fast first tokens; raise if answers get sloppy
+TOOLS = [types.Tool(function_declarations=[
+    types.FunctionDeclaration(name=t["name"], description=t["description"], parameters_json_schema=t["parameters"])
+    for t in tools.SCHEMAS
+])]
 
 CATALOG = "\n".join(
     f"- {b['brand']} {b['model']} ({b['type']}), from {tools.on_road(min(v['ex_showroom'] for v in b['variants']))} rupees on-road"
@@ -48,9 +53,9 @@ Bikes we sell (always check stock and exact prices with tools):
 
 
 @cache
-def client() -> openai.AsyncOpenAI:
-    """Lazily built so importing the app doesn't require credentials."""
-    return openai.AsyncOpenAI()
+def client() -> genai.Client:
+    """Lazily built so importing the app doesn't require credentials (reads GEMINI_API_KEY)."""
+    return genai.Client()
 
 
 class Call:
@@ -58,8 +63,7 @@ class Call:
 
     def __init__(self, send, phone: str = ""):
         self.send, self.phone = send, phone
-        self.last_id: str | None = None  # OpenAI keeps the conversation; we chain responses by id
-        self.unsent: list[str] = []  # caller turns not yet answered in a finished response
+        self.history: list[types.Content] = []  # append-only, so a cancelled reply never leaves half a tool pair
         self.task: asyncio.Task | None = None
         self.heard: str | None = None  # what the caller heard before barging in
         self.pending: dict | None = None  # transfer/end to perform once the goodbye is spoken
@@ -71,7 +75,11 @@ class Call:
         self.cancel()
         if self.heard is not None:
             text, self.heard = f'[You were cut off; the caller only heard: "{self.heard}"]\n{text}', None
-        self.unsent.append(text)
+        last = self.history[-1] if self.history else None
+        if last and last.role == "user" and not any(p.function_response for p in last.parts):
+            last.parts.append(types.Part.from_text(text=text))  # previous reply was cancelled before answering
+        else:
+            self.history.append(types.Content(role="user", parts=[types.Part.from_text(text=text)]))
         self.task = asyncio.create_task(self._reply())
 
     def on_interrupt(self, heard: str) -> None:
@@ -88,41 +96,35 @@ class Call:
         await self.send({"type": "text", "token": token, "last": False})
 
     async def _reply(self) -> None:
-        """Run the tool loop for one caller turn, streaming text as it arrives.
-
-        A cancelled reply leaves last_id and unsent untouched, so the next turn resends the caller's
-        words on top of the last finished response and no half-answered tool call is ever chained.
-        """
+        """Run the tool loop for one caller turn, streaming text as it arrives."""
         self.spoken = 0
-        prev, items = self.last_id, [{"role": "user", "content": t} for t in self.unsent]
+        config = types.GenerateContentConfig(
+            system_instruction=f"{SYSTEM}\n\n{self.context}",
+            tools=TOOLS,
+            thinking_config=types.ThinkingConfig(thinking_level=THINKING),
+        )
         try:
             while True:
-                stream = await client().responses.create(
-                    model=MODEL,
-                    instructions=f"{SYSTEM}\n\n{self.context}",
-                    input=items,
-                    previous_response_id=prev,
-                    tools=tools.SCHEMAS,
-                    reasoning={"effort": EFFORT},
-                    stream=True,
-                )
-                response = None
-                async for event in stream:
-                    if event.type == "response.output_text.delta":
-                        await self.say(event.delta)
-                    elif event.type in ("response.completed", "response.incomplete"):
-                        response = event.response
-                    elif event.type in ("response.failed", "error"):
-                        raise RuntimeError(f"response failed: {event}")
-                calls = [o for o in response.output if o.type == "function_call"]
-                if not calls:
-                    self.last_id, self.unsent = response.id, []
+                parts: list[types.Part] = []  # kept whole: Gemini needs its thought signatures back
+                async for chunk in await client().aio.models.generate_content_stream(
+                        model=MODEL, contents=self.history, config=config):
+                    for part in chunk.candidates[0].content.parts if chunk.candidates and chunk.candidates[0].content else []:
+                        parts.append(part)
+                        if part.text and not part.thought:
+                            await self.say(part.text)
+                if not parts:  # blocked or empty reply: keep history valid and ask again
+                    await self.say("Sorry, could you say that once more?")
                     break
-                prev, items = response.id, [await self._tool(c) for c in calls]
+                calls = [p.function_call for p in parts if p.function_call]
+                results = [await self._tool(c) for c in calls]
+                self.history.append(types.Content(role="model", parts=parts))
+                if not calls:
+                    break
+                self.history.append(types.Content(role="user", parts=results))
                 if self.spoken:
                     await self.say(" ")
-        except (openai.APIError, RuntimeError) as e:
-            print(f"[openai error] {e!r}")
+        except errors.APIError as e:
+            print(f"[gemini error] {e!r}")
             await self.say("Sorry, I'm having a little trouble. Please hold while I connect you to our team.")
             self.pending = {"action": "transfer", "reason": "agent error"} if os.environ.get("STAFF_PHONE") else {"action": "end"}
         await self.send({"type": "text", "token": "", "last": True})
@@ -130,16 +132,16 @@ class Call:
             await asyncio.sleep(min(12, 1 + self.spoken / 14))  # ~14 chars/s: let the goodbye finish playing
             await self.send({"type": "end", "handoffData": json.dumps(self.pending)})
 
-    async def _tool(self, call) -> dict:
-        """Run one function_call item and wrap the outcome as a function_call_output."""
-        print(f"[tool] {call.name} {call.arguments}")
+    async def _tool(self, call: types.FunctionCall) -> types.Part:
+        """Run one function call and wrap the outcome as a function_response part."""
+        print(f"[tool] {call.name} {json.dumps(call.args, ensure_ascii=False)}")
         try:
-            args = json.loads(call.arguments or "{}")
+            args = dict(call.args or {})
             out = await self._control(call.name, args) if call.name in tools.CALL_CONTROL \
                 else await tools.run(call.name, args, self.phone)
         except Exception as e:  # the model should hear about bad args and recover, not crash the call
             out = {"error": repr(e)}
-        return {"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(out, ensure_ascii=False)}
+        return types.Part(function_response=types.FunctionResponse(id=call.id, name=call.name, response={"result": out}))
 
     async def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself rather than on showroom data."""

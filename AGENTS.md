@@ -21,7 +21,7 @@ Rules for any human or AI agent writing code in this repo.
 
 ## Layout
 - `motodesk/app.py`    HTTP + WebSocket routes (Twilio TwiML, Conversation Relay, handoff, leads).
-- `motodesk/agent.py`  One call session: OpenAI streaming loop, interruptions, tool dispatch.
+- `motodesk/agent.py`  One call session: Gemini streaming loop, interruptions, tool dispatch.
 - `motodesk/tools.py`  Tool schemas and implementations.
 - `motodesk/store.py`  Showroom data + SQLite (bookings, leads).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.

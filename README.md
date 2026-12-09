@@ -31,15 +31,15 @@ flowchart LR
     Twilio -- "POST /voice" --> App[FastAPI app]
     App -- "TwiML Connect/ConversationRelay" --> Twilio
     Twilio <-- "WebSocket /ws: text in, tokens out<br/>(STT, TTS, barge-in by Conversation Relay)" --> App
-    App <-- "Responses API: streaming + tool calls" --> LLM[OpenAI GPT-5.4 mini]
+    App <-- "streaming + function calling" --> LLM[Google Gemini 3.5 Flash-Lite]
     App --- DB[(showroom.json<br/>SQLite leads, test rides)]
     App -- "SMS (Twilio REST)" --> Caller
     App -- "end + handoffData then POST /handoff, Dial" --> Staff((Salesperson))
 ```
 
 - **Twilio Conversation Relay** handles speech-to-text, text-to-speech (ElevenLabs voices, Deepgram/Google STT), turn-taking, and barge-in. Three `<Language>` entries (en-IN, hi-IN, ta-IN) let the agent switch language with one WebSocket message.
-- **OpenAI (Responses API)** streams its reply token by token straight into Conversation Relay, so speech starts before the answer is finished. Tools run between turns; Maya says a few words ("one moment, let me check") before each lookup so the line is never silent.
-- **Interruptions:** when the caller talks over Maya, the in-flight generation is cancelled and the next turn tells the model exactly what the caller heard before cutting in. Conversation state lives server-side, chained with `previous_response_id`.
+- **Gemini** streams its reply token by token straight into Conversation Relay, so speech starts before the answer is finished. Tools run between turns; Maya says a few words ("one moment, let me check") before each lookup so the line is never silent.
+- **Interruptions:** when the caller talks over Maya, the in-flight generation is cancelled and the next turn tells the model exactly what the caller heard before cutting in. History is append-only.
 - **Handoff:** the agent ends the Conversation Relay session with `handoffData`; Twilio calls `/handoff`, which `<Dial>`s the salesperson.
 
 Code map (about 550 lines):
@@ -47,7 +47,7 @@ Code map (about 550 lines):
 | File | Role |
 |---|---|
 | `motodesk/app.py` | `/voice` TwiML, `/ws` Conversation Relay socket, `/handoff`, `/leads` |
-| `motodesk/agent.py` | One call: system prompt, OpenAI streaming tool loop, barge-in, call control |
+| `motodesk/agent.py` | One call: system prompt, Gemini streaming tool loop, barge-in, call control |
 | `motodesk/tools.py` | Tool schemas and implementations |
 | `motodesk/store.py` | Showroom JSON + SQLite |
 | `motodesk/cli.py` | Text-mode chat with the same agent |
@@ -56,14 +56,14 @@ Code map (about 550 lines):
 
 ## Run it
 
-Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), a Twilio account upgraded with the hackathon promo code (Conversation Relay is not on free trial), and an OpenAI API key.
+Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), a Twilio account upgraded with the hackathon promo code (Conversation Relay is not on free trial), and a free Gemini API key.
 
 ```bash
 uv sync
 cp .env.example .env   # fill in keys
 ```
 
-Set `OPENAI_API_KEY` in `.env`.
+Get a free Gemini key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY` in `.env`. The free tier has daily limits and Google may use free-tier prompts to improve its models.
 
 **1. Try it in text first** (no call minutes spent):
 
@@ -82,7 +82,7 @@ This opens a free cloudflared tunnel, points your Twilio number's voice webhook 
 
 Leads dashboard: `https://<tunnel-host>/leads` (any username, `DASHBOARD_PASSWORD`).
 
-**Tests:** `uv run pytest -q` (no network; OpenAI is replaced by a scripted stream).
+**Tests:** `uv run pytest -q` (no network; Gemini is replaced by a scripted stream).
 
 ## Use it for your showroom
 
@@ -90,7 +90,7 @@ Edit `data/showroom.json`: name, address, hours, slots, loan rate, offers, and t
 
 ## Notes
 
-- Model: `gpt-5.4-mini` at `REASONING_EFFORT=low` for fast first tokens; set `MODEL`/`REASONING_EFFORT` in `.env`.
+- Model: `gemini-3.5-flash-lite` at `THINKING_LEVEL=low` for fast first tokens; set `MODEL`/`THINKING_LEVEL` in `.env`.
 - Webhook and WebSocket requests are verified with `X-Twilio-Signature` whenever `TWILIO_AUTH_TOKEN` is set.
 - SMS to Indian numbers needs DLT registration; until then use the SMS feature with non-Indian test numbers.
 
