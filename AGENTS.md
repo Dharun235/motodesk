@@ -25,6 +25,7 @@ Rules for any human or AI agent writing code in this repo.
 - `motodesk/tools.py`  Tool schemas and implementations.
 - `motodesk/store.py`  Showroom data + SQLite (bookings, leads).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.
+- `motodesk/dev.py`    One-command phone testing: tunnel, Twilio webhook, server.
 - `tests/`             pytest; tools and store are tested without network.
 
 ## Workflow

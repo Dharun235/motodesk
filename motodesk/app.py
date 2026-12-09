@@ -17,7 +17,6 @@ from twilio.request_validator import RequestValidator  # noqa: E402
 from motodesk.agent import Call  # noqa: E402
 from motodesk.store import BIKES, SHOWROOM, rows  # noqa: E402
 
-HOST = os.environ.get("PUBLIC_HOST", "localhost:8080")  # public hostname Twilio reaches, e.g. abc.ngrok.app
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 
 # Voices per language: Twilio's recommended Conversation Relay defaults for Indian languages.
@@ -42,7 +41,7 @@ def twilio_signed(url: str, params: dict, signature: str) -> bool:
 async def verify_http(request: Request) -> dict:
     """Reject webhooks not signed by Twilio; return the form params."""
     params = dict(await request.form())
-    url = f"https://{HOST}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+    url = f"https://{request.headers['host']}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
     if not twilio_signed(url, params, request.headers.get("x-twilio-signature", "")):
         raise HTTPException(403, "bad signature")
     return params
@@ -53,16 +52,17 @@ def twiml(body: str) -> Response:
 
 
 @app.post("/voice")
-async def voice(_: dict = Depends(verify_http)) -> Response:
+async def voice(request: Request, _: dict = Depends(verify_http)) -> Response:
     """Incoming call: hand the audio to Conversation Relay, which talks to our /ws socket."""
+    host = request.headers["host"]  # the tunnel/deployment hostname Twilio dialled, so no URL config is needed
     tts, voice_id, stt, model = LANGS["en-IN"]
     languages = "".join(
         f'<Language code="{c}" ttsProvider="{t}" voice="{v}" transcriptionProvider="{s}" speechModel="{m}"/>'
         for c, (t, v, s, m) in LANGS.items()
     )
     return twiml(
-        f'<Connect action="https://{HOST}/handoff">'
-        f'<ConversationRelay url="wss://{HOST}/ws" welcomeGreeting="{escape(GREETING)}" language="en-IN" '
+        f'<Connect action="https://{host}/handoff">'
+        f'<ConversationRelay url="wss://{host}/ws" welcomeGreeting="{escape(GREETING)}" language="en-IN" '
         f'ttsProvider="{tts}" voice="{voice_id}" transcriptionProvider="{stt}" speechModel="{model}" '
         f'interruptible="any" hints="{escape(HINTS)}">{languages}</ConversationRelay></Connect>'
     )
@@ -80,7 +80,7 @@ async def handoff(params: dict = Depends(verify_http)) -> Response:
 @app.websocket("/ws")
 async def relay(ws: WebSocket) -> None:
     """Conversation Relay socket: text in (caller speech), text out (agent speech)."""
-    if not twilio_signed(f"wss://{HOST}/ws", {}, ws.headers.get("x-twilio-signature", "")):
+    if not twilio_signed(f"wss://{ws.headers['host']}/ws", {}, ws.headers.get("x-twilio-signature", "")):
         await ws.close(code=1008)
         return
     await ws.accept()

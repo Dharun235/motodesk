@@ -1,0 +1,45 @@
+"""Local phone testing in one command: cloudflared tunnel -> Twilio number webhook -> uvicorn."""
+
+import os
+import re
+import subprocess
+import threading
+
+import uvicorn
+from dotenv import load_dotenv
+from twilio.rest import Client
+
+PORT = 8080
+
+
+def open_tunnel() -> tuple[subprocess.Popen, str]:
+    """Start a cloudflared quick tunnel to PORT and return (process, public hostname)."""
+    proc = subprocess.Popen(["cloudflared", "tunnel", "--url", f"http://localhost:{PORT}"],
+                            stderr=subprocess.PIPE, text=True)
+    for line in proc.stderr:
+        if m := re.search(r"https://([\w-]+\.trycloudflare\.com)", line):
+            # keep draining cloudflared's log so a full pipe never stalls the tunnel
+            threading.Thread(target=lambda: [None for _ in proc.stderr], daemon=True).start()
+            return proc, m[1]
+    raise RuntimeError("cloudflared exited before printing a tunnel URL")
+
+
+def point_number(host: str) -> None:
+    """Set the Twilio number's voice webhook to https://host/voice."""
+    client = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
+    number = os.environ["TWILIO_PHONE_NUMBER"]
+    matches = client.incoming_phone_numbers.list(phone_number=number)
+    if not matches:
+        raise SystemExit(f"{number} is not a number on this Twilio account")
+    matches[0].update(voice_url=f"https://{host}/voice", voice_method="POST")
+    print(f"[dev] {number} -> https://{host}/voice   dashboard: https://{host}/leads")
+
+
+def main() -> None:
+    load_dotenv()
+    tunnel, host = open_tunnel()
+    try:
+        point_number(host)
+        uvicorn.run("motodesk.app:app", port=PORT)
+    finally:
+        tunnel.terminate()

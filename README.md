@@ -51,6 +51,7 @@ Code map (about 550 lines):
 | `motodesk/tools.py` | Tool schemas and implementations |
 | `motodesk/store.py` | Showroom JSON + SQLite |
 | `motodesk/cli.py` | Text-mode chat with the same agent |
+| `motodesk/dev.py` | `motodesk-dev`: tunnel + Twilio webhook + server |
 | `data/showroom.json` | Bikes, variants, prices, stock, offers, hours, slots (sample data) |
 
 ## Run it
@@ -73,13 +74,13 @@ uv run motodesk-chat
 **2. Put it on the phone:**
 
 ```bash
-ngrok http 8080                      # set PUBLIC_HOST in .env to the ngrok hostname
-uv run uvicorn motodesk.app:app --port 8080
+brew install cloudflared   # once
+uv run motodesk-dev
 ```
 
-In the Twilio Console, open your phone number, and under *Voice configuration > A call comes in* set Webhook `https://<PUBLIC_HOST>/voice` (HTTP POST). Call the number.
+This opens a free cloudflared tunnel, points your Twilio number's voice webhook at it, and starts the server. Call the number. (Deployed elsewhere instead? Set the number's webhook to `https://<your-host>/voice`, HTTP POST.)
 
-Leads dashboard: `https://<PUBLIC_HOST>/leads` (any username, `DASHBOARD_PASSWORD`).
+Leads dashboard: `https://<tunnel-host>/leads` (any username, `DASHBOARD_PASSWORD`).
 
 **Tests:** `uv run pytest -q` (no network; Claude is replaced by a scripted stream).
 
