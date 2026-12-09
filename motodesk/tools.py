@@ -16,37 +16,37 @@ def _obj(props: dict, required: list[str]) -> dict:
 
 
 SCHEMAS = [
-    {"name": "search_bikes", "description": "Find bikes in the showroom by brand, type, or on-road budget. Use for open questions like 'scooters under 1 lakh'.",
-     "input_schema": _obj({
+    {"type": "function", "strict": False, "name": "search_bikes", "description": "Find bikes in the showroom by brand, type, or on-road budget. Use for open questions like 'scooters under 1 lakh'.",
+     "parameters": _obj({
          "brand": {"type": "string", "description": "e.g. Honda, TVS, Royal Enfield"},
          "type": {"type": "string", "enum": ["scooter", "commuter", "sports", "cruiser", "electric scooter"]},
          "max_on_road_price": {"type": "integer", "description": "Budget in rupees, on-road"},
          "in_stock_only": {"type": "boolean"}}, [])},
-    {"name": "bike_details", "description": "Variants, on-road prices, colours in stock, mileage or range for one bike.",
-     "input_schema": _obj({"bike": {"type": "string", "description": "Model name as the caller said it"}}, ["bike"])},
-    {"name": "emi_quote", "description": "Monthly EMI for a bike variant given down payment and tenure.",
-     "input_schema": _obj({
+    {"type": "function", "strict": False, "name": "bike_details", "description": "Variants, on-road prices, colours in stock, mileage or range for one bike.",
+     "parameters": _obj({"bike": {"type": "string", "description": "Model name as the caller said it"}}, ["bike"])},
+    {"type": "function", "strict": False, "name": "emi_quote", "description": "Monthly EMI for a bike variant given down payment and tenure.",
+     "parameters": _obj({
          "bike": {"type": "string"}, "variant": {"type": "string"},
          "down_payment": {"type": "integer", "description": "Rupees"},
          "months": {"type": "integer", "enum": [12, 18, 24, 36]}}, ["bike", "down_payment", "months"])},
-    {"name": "book_test_ride", "description": "Book a test ride slot. Confirm name, bike, date and slot with the caller first.",
-     "input_schema": _obj({
+    {"type": "function", "strict": False, "name": "book_test_ride", "description": "Book a test ride slot. Confirm name, bike, date and slot with the caller first.",
+     "parameters": _obj({
          "name": {"type": "string"}, "bike": {"type": "string"},
          "date": {"type": "string", "description": "YYYY-MM-DD"},
          "slot": {"type": "string", "enum": SHOWROOM["test_ride_slots"]}}, ["name", "bike", "date", "slot"])},
-    {"name": "save_lead", "description": "Record what the caller wants so the sales team can follow up. Call once before the call ends if they showed any buying interest.",
-     "input_schema": _obj({
+    {"type": "function", "strict": False, "name": "save_lead", "description": "Record what the caller wants so the sales team can follow up. Call once before the call ends if they showed any buying interest.",
+     "parameters": _obj({
          "name": {"type": "string"}, "interest": {"type": "string", "description": "Bikes or needs discussed"},
          "budget": {"type": "string"}, "temperature": {"type": "string", "enum": ["hot", "warm", "cold"]},
          "notes": {"type": "string", "description": "Exchange, finance, timeline, objections"}}, ["interest", "temperature"])},
-    {"name": "send_sms", "description": "Text the caller a short summary (bike, price, booking, address). Offer it; send only if they agree.",
-     "input_schema": _obj({"text": {"type": "string", "description": "Under 300 characters, plain text"}}, ["text"])},
-    {"name": "switch_language", "description": "Switch speech recognition and voice to the caller's language. Use as soon as they speak or ask for Hindi or Tamil.",
-     "input_schema": _obj({"language": {"type": "string", "enum": list(LANGUAGES)}}, ["language"])},
-    {"name": "transfer_to_staff", "description": "Hand the call to a human salesperson. Use when asked for a person, for negotiation beyond listed offers, or complaints.",
-     "input_schema": _obj({"reason": {"type": "string"}}, ["reason"])},
-    {"name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
-     "input_schema": _obj({}, [])},
+    {"type": "function", "strict": False, "name": "send_sms", "description": "Text the caller a short summary (bike, price, booking, address). Offer it; send only if they agree.",
+     "parameters": _obj({"text": {"type": "string", "description": "Under 300 characters, plain text"}}, ["text"])},
+    {"type": "function", "strict": False, "name": "switch_language", "description": "Switch speech recognition and voice to the caller's language. Use as soon as they speak or ask for Hindi or Tamil.",
+     "parameters": _obj({"language": {"type": "string", "enum": list(LANGUAGES)}}, ["language"])},
+    {"type": "function", "strict": False, "name": "transfer_to_staff", "description": "Hand the call to a human salesperson. Use when asked for a person, for negotiation beyond listed offers, or complaints.",
+     "parameters": _obj({"reason": {"type": "string"}}, ["reason"])},
+    {"type": "function", "strict": False, "name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
+     "parameters": _obj({}, [])},
 ]
 
 
@@ -86,7 +86,7 @@ def bike_details(bike: str) -> dict:
     return {
         "bike": f"{b['brand']} {b['model']}", "type": b["type"], "engine_cc": b["engine_cc"] or None,
         "mileage_kmpl": b.get("mileage_kmpl"), "range_km": b.get("range_km"),
-        "variants": [{"name": v["name"], "on_road": on_road(v["ex_showroom"])} for v in b["variants"]],
+        "variants": [{"type": "function", "strict": False, "name": v["name"], "on_road": on_road(v["ex_showroom"])} for v in b["variants"]],
         "colours_in_stock": [c for c, n in b["stock"].items() if n],
         "colours_out_of_stock": [c for c, n in b["stock"].items() if not n],
         "offers": [o["text"] for o in SHOWROOM["offers"] if o["brand"] == b["brand"]],

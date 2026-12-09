@@ -1,4 +1,4 @@
-"""HTTP routes and the Conversation Relay socket, with Claude replaced by a stub."""
+"""HTTP routes and the Conversation Relay socket, with the LLM replaced by a stub."""
 
 from fastapi.testclient import TestClient
 

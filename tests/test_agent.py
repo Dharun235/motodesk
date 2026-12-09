@@ -1,4 +1,4 @@
-"""The Claude tool loop, driven by a scripted fake stream instead of the API."""
+"""The OpenAI tool loop, driven by a scripted fake stream instead of the API."""
 
 import asyncio
 import json
@@ -8,17 +8,11 @@ from motodesk import agent
 
 
 class FakeStream:
-    """Mimics the SDK's message stream: text events, then a final message."""
+    """Mimics a streamed Responses API call: text deltas, then response.completed."""
 
-    def __init__(self, text: str, content: list, stop_reason: str):
-        self.events = [NS(type="text", text=text)] if text else []
-        self.msg = NS(content=content, stop_reason=stop_reason)
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_):
-        return False
+    def __init__(self, text: str, output: list, rid: str = "r"):
+        self.events = [NS(type="response.output_text.delta", delta=text)] if text else []
+        self.events.append(NS(type="response.completed", response=NS(id=rid, output=output)))
 
     def __aiter__(self):
         async def gen():
@@ -26,13 +20,19 @@ class FakeStream:
                 yield e
         return gen()
 
-    async def get_final_message(self):
-        return self.msg
+
+def fn(name: str, args: dict, call_id: str = "c1"):
+    return NS(type="function_call", name=name, arguments=json.dumps(args), call_id=call_id)
 
 
 def fake_client(turns: list[FakeStream]):
-    it = iter(turns)
-    return NS(beta=NS(messages=NS(stream=lambda **kw: next(it))))
+    it, requests = iter(turns), []
+
+    async def create(**kw):
+        requests.append(kw)
+        return next(it)
+
+    return NS(responses=NS(create=create, requests=requests))
 
 
 def run_turn(monkeypatch, turns, prompt="hi"):
@@ -55,50 +55,49 @@ def run_turn(monkeypatch, turns, prompt="hi"):
     return asyncio.run(go()), sent
 
 
-def test_tool_loop_streams_text_and_appends_pairs(monkeypatch):
-    use = NS(type="tool_use", id="t1", name="bike_details", input={"bike": "Activa"})
+def test_tool_loop_streams_text_and_chains_responses(monkeypatch):
+    msg = NS(type="message")
     call, sent = run_turn(monkeypatch, [
-        FakeStream("One moment.", [NS(type="text", text="One moment."), use], "tool_use"),
-        FakeStream("Activa is in stock.", [NS(type="text", text="Activa is in stock.")], "end_turn"),
+        FakeStream("One moment.", [msg, fn("bike_details", {"bike": "Activa"})], "r1"),
+        FakeStream("Activa is in stock.", [msg], "r2"),
     ])
-    roles = [m["role"] for m in call.messages]
-    assert roles == ["user", "assistant", "user", "assistant"]
-    result = json.loads(call.messages[2]["content"][0]["content"])
-    assert result["bike"] == "Honda Activa"
+    reqs = agent.client().responses.requests
+    assert reqs[0]["input"] == [{"role": "user", "content": "hi"}] and reqs[0]["previous_response_id"] is None
+    assert reqs[1]["previous_response_id"] == "r1"
+    assert json.loads(reqs[1]["input"][0]["output"])["bike"] == "Honda Activa"
+    assert call.last_id == "r2" and call.unsent == []
     tokens = "".join(m["token"] for m in sent if m["type"] == "text")
     assert tokens == "One moment. Activa is in stock." and sent[-1]["last"] is True
 
 
 def test_language_switch_and_end_call(monkeypatch):
-    lang = NS(type="tool_use", id="t1", name="switch_language", input={"language": "ta-IN"})
-    end = NS(type="tool_use", id="t2", name="end_call", input={})
     call, sent = run_turn(monkeypatch, [
-        FakeStream("", [lang], "tool_use"),
-        FakeStream("Nandri!", [NS(type="text", text="Nandri!"), end], "tool_use"),
-        FakeStream("", [NS(type="text", text="")], "end_turn"),
+        FakeStream("", [fn("switch_language", {"language": "ta-IN"})]),
+        FakeStream("Nandri!", [fn("end_call", {}, "c2")]),
+        FakeStream("", []),
     ])
     assert {"type": "language", "ttsLanguage": "ta-IN", "transcriptionLanguage": "ta-IN"} in sent
     assert sent[-1] == {"type": "end", "handoffData": json.dumps({"action": "end"})}
 
 
-def test_bad_tool_args_become_error_results(monkeypatch):
-    bad = NS(type="tool_use", id="t1", name="emi_quote", input={"bike": "Activa"})
-    call, _ = run_turn(monkeypatch, [
-        FakeStream("", [bad], "tool_use"),
-        FakeStream("Sorry, how much down payment?", [NS(type="text", text="x")], "end_turn"),
+def test_bad_tool_args_become_error_outputs(monkeypatch):
+    run_turn(monkeypatch, [
+        FakeStream("", [fn("emi_quote", {"bike": "Activa"})]),
+        FakeStream("How much down payment?", []),
     ])
-    assert call.messages[2]["content"][0]["is_error"] is True
+    assert "error" in json.loads(agent.client().responses.requests[1]["input"][0]["output"])
 
 
-def test_interrupt_note_reaches_next_turn(monkeypatch):
+def test_interrupt_note_and_unanswered_turns_are_resent(monkeypatch):
     async def go():
         call = agent.Call(lambda m: asyncio.sleep(0), phone="")
-        call.on_interrupt("The Activa costs")
-        call.task = None
         monkeypatch.setattr(agent.Call, "_reply", lambda self: asyncio.sleep(0))
+        call.on_prompt("price of activa?")  # imagine this reply got cut off before finishing
+        call.on_interrupt("The Activa costs")
         call.on_prompt("what colours?")
         await call.task
         return call
 
     call = asyncio.run(go())
-    assert call.messages[-1]["content"].startswith('[You were cut off; the caller only heard: "The Activa costs"]')
+    assert call.unsent[0] == "price of activa?"
+    assert call.unsent[1].startswith('[You were cut off; the caller only heard: "The Activa costs"]')

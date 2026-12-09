@@ -1,4 +1,4 @@
-"""One phone call: stream Claude's reply to Conversation Relay token by token, run tools, handle barge-in."""
+"""One phone call: stream OpenAI's reply to Conversation Relay token by token, run tools, handle barge-in."""
 
 import asyncio
 import json
@@ -6,13 +6,13 @@ import os
 from datetime import date
 from functools import cache
 
-import anthropic
+import openai
 
 from motodesk import tools
 from motodesk.store import BIKES, SHOWROOM
 
-MODEL = os.environ.get("MODEL", "claude-opus-5-5")
-EFFORT = os.environ.get("EFFORT", "low")  # voice needs fast first tokens; raise if answers get sloppy
+MODEL = os.environ.get("MODEL", "gpt-5.4-mini")
+EFFORT = os.environ.get("REASONING_EFFORT", "low")  # voice needs fast first tokens; raise if answers get sloppy
 
 CATALOG = "\n".join(
     f"- {b['brand']} {b['model']} ({b['type']}), from {tools.on_road(min(v['ex_showroom'] for v in b['variants']))} rupees on-road"
@@ -48,9 +48,9 @@ Bikes we sell (always check stock and exact prices with tools):
 
 
 @cache
-def client() -> anthropic.AsyncAnthropic:
+def client() -> openai.AsyncOpenAI:
     """Lazily built so importing the app doesn't require credentials."""
-    return anthropic.AsyncAnthropic()
+    return openai.AsyncOpenAI()
 
 
 class Call:
@@ -58,7 +58,8 @@ class Call:
 
     def __init__(self, send, phone: str = ""):
         self.send, self.phone = send, phone
-        self.messages: list[dict] = []  # append-only: thinking blocks stay valid only if history is never edited
+        self.last_id: str | None = None  # OpenAI keeps the conversation; we chain responses by id
+        self.unsent: list[str] = []  # caller turns not yet answered in a finished response
         self.task: asyncio.Task | None = None
         self.heard: str | None = None  # what the caller heard before barging in
         self.pending: dict | None = None  # transfer/end to perform once the goodbye is spoken
@@ -70,12 +71,7 @@ class Call:
         self.cancel()
         if self.heard is not None:
             text, self.heard = f'[You were cut off; the caller only heard: "{self.heard}"]\n{text}', None
-        last = self.messages[-1] if self.messages else None
-        if last and last["role"] == "user":  # previous reply was cancelled before an assistant turn existed
-            last["content"] = last["content"] + "\n" + text if isinstance(last["content"], str) \
-                else [*last["content"], {"type": "text", "text": text}]
-        else:
-            self.messages.append({"role": "user", "content": text})
+        self.unsent.append(text)
         self.task = asyncio.create_task(self._reply())
 
     def on_interrupt(self, heard: str) -> None:
@@ -92,39 +88,41 @@ class Call:
         await self.send({"type": "text", "token": token, "last": False})
 
     async def _reply(self) -> None:
-        """Run the Claude tool loop for one caller turn, streaming text as it arrives."""
+        """Run the tool loop for one caller turn, streaming text as it arrives.
+
+        A cancelled reply leaves last_id and unsent untouched, so the next turn resends the caller's
+        words on top of the last finished response and no half-answered tool call is ever chained.
+        """
         self.spoken = 0
+        prev, items = self.last_id, [{"role": "user", "content": t} for t in self.unsent]
         try:
             while True:
-                async with client().beta.messages.stream(
+                stream = await client().responses.create(
                     model=MODEL,
-                    max_tokens=2048,
-                    system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}},
-                            {"type": "text", "text": self.context}],
+                    instructions=f"{SYSTEM}\n\n{self.context}",
+                    input=items,
+                    previous_response_id=prev,
                     tools=tools.SCHEMAS,
-                    messages=self.messages,
-                    output_config={"effort": EFFORT},
-                    betas=["server-side-fallback-2026-07-01"],
-                    fallbacks="default",
-                ) as stream:
-                    async for event in stream:
-                        if event.type == "text":
-                            await self.say(event.text)
-                    msg = await stream.get_final_message()
-                if msg.stop_reason == "refusal":
-                    await self.say("Sorry, I can't help with that one. Anything else about our bikes?")
+                    reasoning={"effort": EFFORT},
+                    stream=True,
+                )
+                response = None
+                async for event in stream:
+                    if event.type == "response.output_text.delta":
+                        await self.say(event.delta)
+                    elif event.type in ("response.completed", "response.incomplete"):
+                        response = event.response
+                    elif event.type in ("response.failed", "error"):
+                        raise RuntimeError(f"response failed: {event}")
+                calls = [o for o in response.output if o.type == "function_call"]
+                if not calls:
+                    self.last_id, self.unsent = response.id, []
                     break
-                uses = [b for b in msg.content if b.type == "tool_use"]
-                results = [await self._tool(b) for b in uses]
-                # Assistant turn and its tool results are appended together so a cancel never leaves half a pair.
-                self.messages.append({"role": "assistant", "content": msg.content})
-                if not uses:
-                    break
-                self.messages.append({"role": "user", "content": results})
+                prev, items = response.id, [await self._tool(c) for c in calls]
                 if self.spoken:
                     await self.say(" ")
-        except anthropic.APIError as e:
-            print(f"[claude error] {e!r}")
+        except (openai.APIError, RuntimeError) as e:
+            print(f"[openai error] {e!r}")
             await self.say("Sorry, I'm having a little trouble. Please hold while I connect you to our team.")
             self.pending = {"action": "transfer", "reason": "agent error"} if os.environ.get("STAFF_PHONE") else {"action": "end"}
         await self.send({"type": "text", "token": "", "last": True})
@@ -132,15 +130,16 @@ class Call:
             await asyncio.sleep(min(12, 1 + self.spoken / 14))  # ~14 chars/s: let the goodbye finish playing
             await self.send({"type": "end", "handoffData": json.dumps(self.pending)})
 
-    async def _tool(self, block) -> dict:
-        """Run one tool_use block and wrap the outcome as a tool_result."""
-        print(f"[tool] {block.name} {json.dumps(block.input, ensure_ascii=False)}")
+    async def _tool(self, call) -> dict:
+        """Run one function_call item and wrap the outcome as a function_call_output."""
+        print(f"[tool] {call.name} {call.arguments}")
         try:
-            out = await self._control(block.name, block.input) if block.name in tools.CALL_CONTROL \
-                else await tools.run(block.name, block.input, self.phone)
-            return {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(out, ensure_ascii=False)}
+            args = json.loads(call.arguments or "{}")
+            out = await self._control(call.name, args) if call.name in tools.CALL_CONTROL \
+                else await tools.run(call.name, args, self.phone)
         except Exception as e:  # the model should hear about bad args and recover, not crash the call
-            return {"type": "tool_result", "tool_use_id": block.id, "content": repr(e), "is_error": True}
+            out = {"error": repr(e)}
+        return {"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(out, ensure_ascii=False)}
 
     async def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself rather than on showroom data."""

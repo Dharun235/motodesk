@@ -2,7 +2,7 @@
 
 Read and follow [AGENTS.md](AGENTS.md). It is the single source of truth for how code is written in this repo.
 
-Claude-specific notes:
-- Model calls go through the official `anthropic` Python SDK only. Default model `claude-opus-5-5`, overridable via `MODEL` env.
-- Conversation history is append-only (preserved thinking). Never edit or truncate past turns; add context in new turns instead.
+Project notes:
+- The voice agent's LLM is OpenAI via the official `openai` SDK (Responses API). Default `gpt-5.4-mini`, overridable via `MODEL` env.
+- Conversation state is chained with `previous_response_id`; only commit `last_id` after a response finishes without pending tool calls.
 - Test agent behaviour in text mode (`uv run motodesk-chat`) before spending call minutes.
