@@ -1,0 +1,51 @@
+"""Showroom data (read-only JSON) and call records (SQLite: leads, test rides)."""
+
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+DATA = json.loads((Path(__file__).parent.parent / "data" / "showroom.json").read_text())
+SHOWROOM, BIKES = DATA["showroom"], DATA["bikes"]
+
+DB = sqlite3.connect(os.environ.get("MOTODESK_DB", "motodesk.db"), check_same_thread=False)
+DB.row_factory = sqlite3.Row
+DB.executescript("""
+CREATE TABLE IF NOT EXISTS leads (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT,
+  interest TEXT, budget TEXT, temperature TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS test_rides (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT,
+  bike_id TEXT, date TEXT, slot TEXT, UNIQUE(bike_id, date, slot));
+""")
+
+
+def find_bike(query: str) -> dict | None:
+    """Return the bike whose id, model, or 'brand model' best matches a spoken query."""
+    q = query.lower().replace("-", " ")
+    for b in BIKES:
+        names = {b["id"].replace("-", " "), b["model"].lower(), f"{b['brand']} {b['model']}".lower()}
+        if q in names:
+            return b
+    hits = [b for b in BIKES if q in f"{b['brand']} {b['model']}".lower() or b["model"].lower() in q]
+    return hits[0] if hits else None
+
+
+def insert(table: str, **row) -> int:
+    """Insert a row into `table` and return its id. Raises sqlite3.IntegrityError on conflicts."""
+    cols = ", ".join(row)
+    cur = DB.execute(f"INSERT INTO {table} ({cols}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+    DB.commit()
+    return cur.lastrowid
+
+
+def rows(sql: str, *args) -> list[dict]:
+    """Run a SELECT and return rows as dicts."""
+    return [dict(r) for r in DB.execute(sql, args)]
+
+
+def caller_history(phone: str) -> list[dict]:
+    """Past leads and test rides for a phone number, newest first."""
+    leads = rows("SELECT ts, interest, budget, notes FROM leads WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
+    rides = rows("SELECT ts, bike_id, date, slot FROM test_rides WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
+    return [{"lead": r} for r in leads] + [{"test_ride": r} for r in rides]
