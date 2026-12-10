@@ -39,6 +39,7 @@ RESET_TZ = ZoneInfo("America/Los_Angeles")  # Gemini free-tier limits reset at m
 calls_today: Counter = Counter()  # (quota day, person) -> calls started
 seconds_used: Counter = Counter()  # quota day -> seconds of talk, whole site
 person_seconds: Counter = Counter()  # (quota day, person) -> seconds of talk
+login_failures: Counter = Counter()  # (quota day, ip) -> wrong passwords, to stop guessing
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
@@ -48,6 +49,29 @@ app = FastAPI(title="MotoDesk")
 def health() -> dict:
     """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
     return {"ok": True, "sheets": sheets.book() is not None}
+
+
+def access_password() -> str:
+    """Shared password for the talk page; empty means open to anyone."""
+    return os.environ.get("ACCESS_PASSWORD", "")
+
+
+def password_ok(given: str, ip: str) -> bool:
+    """Constant-time check, with at most 20 wrong guesses per IP per day."""
+    key = (quota_day(), ip)
+    if login_failures[key] >= 20:
+        return False
+    if secrets.compare_digest(given.encode(), access_password().encode()):
+        return True
+    login_failures[key] += 1
+    return False
+
+
+@app.post("/login")
+async def login(request: Request) -> dict:
+    """Lets the page check a password before asking for the microphone."""
+    body = await request.json()
+    return {"ok": not access_password() or password_ok(str(body.get("password", "")), client_ip(request))}
 
 
 @app.get("/")
@@ -63,6 +87,15 @@ async def talk(ws: WebSocket) -> None:
     await ws.accept()
     visitor = ws.query_params.get("id", "")[:40]
     who = person(visitor, ws)
+    if access_password():  # the page sends the password as its first message, never in the URL (URLs get logged)
+        try:
+            first = json.loads(await asyncio.wait_for(ws.receive_text(), 10))
+        except Exception:
+            first = {}
+        if not password_ok(str(first.get("password", "")), client_ip(ws)):
+            await ws.send_json({"type": "busy", "data": "Wrong password."})
+            await ws.close()
+            return
     if busy := admit(who):
         await ws.send_json({"type": "busy", "data": busy})
         await ws.close()
@@ -140,7 +173,7 @@ def quota(request: Request) -> dict:
     reset = datetime.combine(quota_day() + timedelta(days=1), time(), RESET_TZ)
     who, left = person(request.query_params.get("id", "")[:40], request), seconds_left()
     mine = min(person_seconds_left(who), left)  # the site budget can run out before a person's own
-    return {"percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
+    return {"locked": bool(access_password()), "percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
             "my_minutes_left": mine // 60, "my_minutes_total": PERSON_MINUTES,
             "my_percent_left": round(100 * mine / (PERSON_MINUTES * 60)),
             "calls_left": max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)]),
@@ -154,8 +187,8 @@ async def _browser_reader(ws: WebSocket, call: Call) -> None:
             return
         if msg.get("bytes"):
             await call.audio(msg["bytes"])
-        elif msg.get("text"):
-            await call.say(json.loads(msg["text"])["text"])  # typed message from the page
+        elif msg.get("text") and (typed := json.loads(msg["text"]).get("text")):
+            await call.say(typed)  # typed message from the page
 
 
 # --- Phone line via Twilio Media Streams (needs a Twilio number; same brain as the browser) ---

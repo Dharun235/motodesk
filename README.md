@@ -42,7 +42,11 @@ flowchart LR
 - **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears audio already queued in the browser or at Twilio.
 - **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
-- **Guard rails:** bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`), and only the caller who booked can change one; per-call time limit (`MAX_CALL_SECONDS`); per-visitor daily limit and a cap on simultaneous calls (`CALLS_PER_DAY`, `MAX_CONCURRENT_CALLS`) a per-person daily talk-time cap (`PERSON_MINUTES`), and a site-wide daily budget (`DAILY_MINUTES`) shown on the page as a percentage with the reset time so a public demo stays inside free quotas; Twilio signature checks; no full phone numbers in logs; dashboard behind a password.
+- **Guard rails:**
+  - Optional shared password for the talk page (`ACCESS_PASSWORD`). It is checked over the socket, never put in a URL, and wrong guesses are capped per IP.
+  - Bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`); only the caller who booked can change one.
+  - Limits that keep usage inside free quotas, all shown on the page: per call (`MAX_CALL_SECONDS`), per person per day (`PERSON_MINUTES`, `CALLS_PER_DAY`; a person is one browser), site-wide per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`).
+  - Twilio signature checks, no full phone numbers in logs, dashboard behind a password.
 
 | File | Role |
 |---|---|

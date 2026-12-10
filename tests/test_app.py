@@ -72,5 +72,15 @@ def test_quota_reports_budget_and_calls_left(monkeypatch):
     assert "used up" in app_module.admit("ip:9.9.9.9")
 
 
+def test_access_password_gates_calls(monkeypatch):
+    monkeypatch.setenv("ACCESS_PASSWORD", "bike123")
+    assert client.get("/quota").json()["locked"] is True
+    assert client.post("/login", json={"password": "nope"}).json() == {"ok": False}
+    assert client.post("/login", json={"password": "bike123"}).json() == {"ok": True}
+    with client.websocket_connect("/talk?id=x") as ws:
+        ws.send_text('{"password": "wrong"}')
+        assert ws.receive_json() == {"type": "busy", "data": "Wrong password."}
+
+
 def test_leads_requires_password():
     assert client.get("/leads").status_code == 401

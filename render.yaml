@@ -19,6 +19,8 @@ services:
         sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
+      - key: ACCESS_PASSWORD
+        sync: false
       - key: CALLS_PER_DAY
         value: "20"
       - key: MAX_CONCURRENT_CALLS
