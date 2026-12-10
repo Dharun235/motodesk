@@ -12,10 +12,10 @@ CALL_CONTROL = {"transfer_to_staff", "end_call"}  # handled by the call itself, 
 USES = {  # caller's need -> bike types that fit, best first
     "daily city commute": ["scooter", "commuter", "electric scooter"],
     "family or shared use": ["scooter", "electric scooter"],
-    "first bike or learner": ["scooter", "commuter"],
+    "first bike or learner": ["scooter", "commuter", "moped"],
     "highway or long rides": ["cruiser", "sports", "commuter"],
     "style or performance": ["sports", "cruiser"],
-    "delivery or heavy daily use": ["commuter", "scooter"],
+    "delivery or heavy daily use": ["commuter", "scooter", "moped"],
 }
 CONDITION = {"excellent": 1.0, "good": 0.92, "average": 0.82, "poor": 0.68}
 

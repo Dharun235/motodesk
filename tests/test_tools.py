@@ -72,7 +72,7 @@ def test_exchange_estimate_falls_with_age_and_condition():
     older = tools.exchange_estimate("Splendor Plus", year - 6, 60000, "poor")
     assert newer["estimate_low"] < newer["estimate_high"]
     assert older["estimate_high"] < newer["estimate_low"]
-    assert "error" in tools.exchange_estimate("Bajaj Chetak 1998", 1998, 90000, "average")
+    assert "error" in tools.exchange_estimate("Yamaha RX100", 1996, 90000, "average")
     assert tools.exchange_estimate("Bajaj Chetak 1998", 1998, 90000, "average", price_when_new=30000)["estimate_high"] > 0
 
 

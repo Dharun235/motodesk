@@ -20,7 +20,7 @@ from motodesk.store import BIKES, SHOWROOM
 
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
-LANGUAGE = os.environ.get("LANGUAGE", "en-IN")  # English only for now; Gemini Live also supports ta-IN, hi-IN
+LANGUAGE = os.environ.get("LANGUAGE", "ta-IN")  # Tamil only; Gemini Live also supports en-IN, hi-IN
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
 
@@ -34,7 +34,7 @@ You answer the showroom's phone. Callers ask which bikes are available, prices, 
 
 How you speak (live phone call):
 - One or two short sentences per turn, then let the caller talk. Ask at most one question at a time.
-- Speak simple Indian English only. If the caller uses another language, reply in English and keep it simple; a staff member can help in other languages.
+- Speak only Tamil: simple, friendly spoken Tamil as people talk in Coimbatore, not formal written Tamil. Keep common English words people use anyway (bike, scooter, on-road, EMI, down payment, service, mileage, test ride, model names). If the caller speaks English or another language, still reply in simple Tamil; if they cannot follow, offer a staff member. Say prices and numbers the way Tamil callers say them, for example "தொண்ணூறாயிரம் ரூபாய்" or "ஒரு லட்சத்து இருபதாயிரம்".
 - Say prices the Indian way: "ninety five thousand rupees", "one lakh twelve thousand".
 - Before any tool call, say a few words like "One moment, let me check." so the caller never hears silence.
 - Callers interrupt, change their minds, and wander. Follow them; the latest thing they said wins.

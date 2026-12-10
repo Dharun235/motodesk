@@ -31,7 +31,7 @@ from motodesk.tools import _today  # noqa: E402
 
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 BIKE_NAMES = {b["id"]: f"{b['brand']} {b['model']}" for b in BIKES}
-HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: welcome to {SHOWROOM['name']}, "
+HELLO = (f"[The call just connected. Greet the caller warmly in one short Tamil sentence: welcome to {SHOWROOM['name']}, "
          "you are Maya, the AI assistant, and ask which bike they are looking for.]")
 PAGE = Path(__file__).parent / "web" / "index.html"
 CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "10"))  # per person: keeps a public demo inside free quotas

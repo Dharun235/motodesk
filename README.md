@@ -1,6 +1,6 @@
 # MotoDesk
 
-**A voice AI front desk for multi-brand bike showrooms.** Tap "Talk to Maya" on the showroom's page (or call its number) and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Indian English (Tamil and Hindi are planned; Gemini Live supports both).
+**A voice AI front desk for multi-brand bike showrooms.** Tap "Talk to Maya" on the showroom's page (or call its number) and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Tamil (set `LANGUAGE` to switch; Gemini Live also supports English and Hindi).
 
 Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 (The Voice AI Agent).
 
