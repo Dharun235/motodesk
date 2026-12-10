@@ -225,3 +225,6 @@ __marimo__/
 # motodesk
 *.db
 .env
+# Google service account keys
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+exalted-justice-*.json
