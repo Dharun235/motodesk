@@ -26,7 +26,8 @@ Rules for any human or AI agent writing code in this repo.
 - `motodesk/audio.py`  mu-law / resampling for the phone line.
 - `motodesk/eval.py`   Scripted calls against the real model (`uv run motodesk-eval`).
 - `motodesk/tools.py`  Tool schemas and implementations.
-- `motodesk/store.py`  Showroom data + SQLite (calls, test rides).
+- `motodesk/store.py`  Showroom data + SQLite (calls, test rides, callbacks, waitlist).
+- `motodesk/sheets.py` Google Sheets mirror of those tables (free-host persistence).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.
 - `motodesk/dev.py`    One-command phone testing: tunnel, Twilio webhook, server.
 - `tests/`             pytest; tools and store are tested without network.

@@ -53,6 +53,7 @@ flowchart LR
 | `motodesk/tools.py` | Search, recommend, details, EMI, exchange, test rides, waitlist, callbacks, SMS |
 | `motodesk/eval.py` | Scripted calls against the real model |
 | `motodesk/store.py` | Showroom JSON + SQLite (calls, test rides, callbacks, waitlist) |
+| `motodesk/sheets.py` | Mirrors those tables to Google Sheets and restores them at startup |
 | `motodesk/web/index.html` | The Talk to Maya page |
 | `data/` | `showroom.json` (sample stock and prices), `knowledge.md` (researched domain facts) |
 
@@ -91,6 +92,12 @@ This opens a free cloudflared tunnel and prints a public `https://…trycloudfla
 **Tests:** `uv run pytest -q` (offline; Gemini Live is replaced by a scripted session).
 
 **Scripted calls:** `uv run motodesk-eval` plays nine caller scenarios against the real model (stock, EMI, recommendation, exchange, booking with and without a yes, change of mind, waitlist, human handoff) and checks the tools used and the database.
+
+## Host it for free
+
+1. **Storage in Google Sheets** (survives restarts; the owner reads leads in the Sheets app). In Google Cloud Console: create a project, enable the *Google Sheets API*, create a *service account*, add a JSON key. Create an empty Google Sheet and share it with the service account's `client_email` as Editor. Set `GOOGLE_SERVICE_ACCOUNT_JSON` (the key file's contents on one line) and `SHEET_ID` (the long id in the sheet's URL). Tabs `calls`, `test_rides`, `callbacks`, `waitlist` are created on first write.
+2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`). You get `https://motodesk-….onrender.com`.
+3. **Keep it awake.** Free services sleep after 15 idle minutes and take about a minute to wake. A free cron-job.org job that opens `/health` every 10 minutes keeps it ready.
 
 ## Use it for your showroom
 

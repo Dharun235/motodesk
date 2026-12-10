@@ -1,0 +1,25 @@
+# Render Blueprint: free web service in Singapore (closest region to India). Secrets are entered in the dashboard.
+services:
+  - type: web
+    name: motodesk
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run --no-dev uvicorn motodesk.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: SHEET_ID
+        sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: CALLS_PER_DAY
+        value: "20"
+      - key: MAX_CONCURRENT_CALLS
+        value: "3"

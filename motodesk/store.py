@@ -1,9 +1,13 @@
-"""Showroom data (read-only JSON) and call records (SQLite: call summaries, test rides, callbacks, waitlist)."""
+"""Showroom data (read-only JSON) and call records (SQLite: call summaries, test rides, callbacks, waitlist),
+mirrored to Google Sheets when configured."""
 
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
+
+from motodesk import sheets
 
 DATA = json.loads((Path(__file__).parent.parent / "data" / "showroom.json").read_text())
 SHOWROOM, BIKES = DATA["showroom"], DATA["bikes"]
@@ -24,6 +28,29 @@ CREATE TABLE IF NOT EXISTS waitlist (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, contact TEXT,
   bike_id TEXT, colour TEXT);
 """)
+TABLES = ["calls", "test_rides", "callbacks", "waitlist"]
+
+
+def sync(table: str) -> None:
+    """Push one table to its Sheets tab (no-op without Sheets)."""
+    if sheets.book():
+        cur = DB.execute(f"SELECT * FROM {table} ORDER BY id")
+        sheets.save(table, [c[0] for c in cur.description], [tuple(r) for r in cur])
+
+
+def restore() -> None:
+    """Make SQLite match the spreadsheet: on a free host the local file is gone after every restart."""
+    for table in TABLES:
+        data = sheets.load(table)
+        DB.execute(f"DELETE FROM {table}")
+        for row in data:
+            DB.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        DB.commit()
+        print(f"[sheets] restored {len(data)} {table}")
+
+
+if sheets.book():
+    restore()
 
 
 def find_bike(query: str) -> dict | None:
@@ -42,6 +69,7 @@ def insert(table: str, **row) -> int:
     cols = ", ".join(row)
     cur = DB.execute(f"INSERT INTO {table} ({cols}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     DB.commit()
+    sync(table)
     return cur.lastrowid
 
 
@@ -49,6 +77,8 @@ def execute(sql: str, *args) -> int:
     """Run an UPDATE/DELETE and return how many rows it touched. Raises sqlite3.IntegrityError on conflicts."""
     n = DB.execute(sql, args).rowcount
     DB.commit()
+    if n:
+        sync(re.search(r"(?:UPDATE|FROM)\s+(\w+)", sql, re.I)[1])
     return n
 
 

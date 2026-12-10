@@ -38,6 +38,12 @@ live_calls = 0
 app = FastAPI(title="MotoDesk")
 
 
+@app.get("/health")
+def health() -> dict:
+    """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
+    return {"ok": True}
+
+
 @app.get("/")
 def page() -> FileResponse:
     """The 'Talk to Maya' page: a free voice channel from any browser."""
