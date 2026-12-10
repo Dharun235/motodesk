@@ -38,4 +38,4 @@ Electric scooters:
 
 Waiting time: popular scooters and commuters are usually in stock or within a week; some electric scooters and Royal Enfields can take 1 to 2 months.
 
-How callers talk (Coimbatore, Kongu Tamil and Tanglish): "on-road evlo?" (on-road price?), "EMI evlo varum?" (EMI?), "stock irukka?", "intha colour irukka?", "test ride pannalaama?", "pazhaya vandi exchange pannalaama, evlo kudupeenga?" (exchange value?), "service book pannanum", "en vandi ready-aa?", "RC innum varala", "offer edhavadhu irukka?". Reply politely with "-nga" forms: "sollunga", "vaanga". "Vandi" means vehicle, "scooty" means any scooter, "Bullet" usually means a Royal Enfield. Hindi callers: "on-road kitna hai?", "EMI kitni banegi?", "stock mein hai?".
+How callers talk: "vandi" means vehicle, "scooty" means any scooter, "Bullet" usually means a Royal Enfield. Callers say "on-road" for the full price and "down" for down payment.

@@ -1,12 +1,12 @@
 # MotoDesk
 
-**A voice AI front desk for multi-brand bike showrooms.** Tap "Talk to Maya" on the showroom's page (or call its number) and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks **English, Tamil, Hindi, and the Tanglish mix** callers actually use.
+**A voice AI front desk for multi-brand bike showrooms.** Tap "Talk to Maya" on the showroom's page (or call its number) and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Indian English (Tamil and Hindi are planned; Gemini Live supports both).
 
 Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 (The Voice AI Agent).
 
 ## Why
 
-A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Activa blue colour irukka?", "Pulsar on-road evlo?", "EMI for Jupiter with 20k down?" Staff on the floor can't answer every ring, so callers drop off and the sale goes to the next showroom. MotoDesk answers every caller instantly, in their language, from the showroom's live stock list, and turns each call into a booking or a lead.
+A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Is Activa there in blue?", "Pulsar on-road price?", "EMI for Jupiter with 20k down?" Staff on the floor can't answer every ring, so callers drop off and the sale goes to the next showroom. MotoDesk answers every caller instantly, from the showroom's live stock list, and turns each call into a booking or a lead.
 
 ## What it does
 
@@ -14,8 +14,8 @@ A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Activa 
 |---|---|
 | "Scooters under one lakh?" | `search_bikes` across all brands, cheapest first |
 | "Activa in blue available?" | `bike_details`: variants, on-road price, colours in and out of stock, offers |
-| "EMI evlo varum, twenty thousand down, two years?" | `emi_quote` at the showroom's loan rate |
-| "Pazhaya vandi exchange pannalaama?" | Explains how exchange is valued and what documents to bring (researched knowledge) |
+| "EMI with twenty thousand down, two years?" | `emi_quote` at the showroom's loan rate |
+| "Can I exchange my old bike?" | Explains how exchange is valued and what documents to bring (researched knowledge) |
 | "Can I ride it Saturday evening?" | `book_test_ride`: checks the slot, stores it, alerts the owner |
 | "Send me that" | `send_sms` to the caller: bike, price, booking, address |
 | "Can you do a better price?" | `transfer_to_staff`: the call goes through to a salesperson |
@@ -38,7 +38,7 @@ flowchart LR
 - **Two doors, one brain.** The browser page streams mic audio straight to our server (free, works on any phone browser). A Twilio phone number uses **Media Streams**; `motodesk/audio.py` converts its 8 kHz mu-law to Gemini's PCM and back. Both feed the same `Call`.
 - **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears audio already queued in the browser or at Twilio.
 - **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
-- **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy, common Tanglish phrasing). Prices and stock always come from tools, never from memory.
+- **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
 - **Guard rails:** a per-call time limit (`MAX_CALL_SECONDS`), Twilio signature checks, no full phone numbers in logs, owner dashboard behind a password.
 
 | File | Role |

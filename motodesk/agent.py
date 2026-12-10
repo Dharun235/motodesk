@@ -20,6 +20,7 @@ from motodesk.store import BIKES, SHOWROOM
 
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
+LANGUAGE = os.environ.get("LANGUAGE", "en-IN")  # English only for now; Gemini Live also supports ta-IN, hi-IN
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
 
@@ -33,7 +34,7 @@ You answer the showroom's phone. Callers ask which bikes are available, prices, 
 
 How you speak (live phone call):
 - One or two short sentences per turn, then let the caller talk. Ask at most one question at a time.
-- Reply in the caller's language: English, Tamil, Hindi, or the mix they use (Tanglish is normal). Switch when they switch.
+- Speak simple Indian English only. If the caller uses another language, reply in English and keep it simple; a staff member can help in other languages.
 - Say prices the Indian way: "ninety five thousand rupees", "one lakh twelve thousand".
 - Before any tool call, say a few words like "One moment, let me check." so the caller never hears silence.
 - Callers interrupt, change their minds, and wander. Follow them; the latest thing they said wins.
@@ -72,8 +73,8 @@ def client() -> genai.Client:
 def live_config(phone: str) -> types.LiveConnectConfig:
     """Session config: persona + knowledge + what we remember about this caller."""
     context = f"Today is {date.today():%A %d %B %Y}. {tools.caller_context(phone)}"
-    speech = types.SpeechConfig(voice_config=types.VoiceConfig(
-        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
+    voice = types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)) if VOICE else None
+    speech = types.SpeechConfig(language_code=LANGUAGE, voice_config=voice)
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=f"{SYSTEM}\n\n{context}",

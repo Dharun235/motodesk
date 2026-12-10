@@ -25,8 +25,8 @@ from motodesk.agent import Call  # noqa: E402
 from motodesk.store import SHOWROOM, rows  # noqa: E402
 
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
-HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: say Vanakkam, welcome to {SHOWROOM['name']}, "
-         "you are Maya, the AI assistant, they can speak English, Tamil, or Hindi, and ask which bike they are looking for.]")
+HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: welcome to {SHOWROOM['name']}, "
+         "you are Maya, the AI assistant, and ask which bike they are looking for.]")
 PAGE = Path(__file__).parent / "web" / "index.html"
 
 app = FastAPI(title="MotoDesk")
