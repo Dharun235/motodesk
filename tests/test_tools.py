@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 
 from motodesk import tools
-from motodesk.store import find_bike
+from motodesk.store import find_bike, insert
 
 
 def test_find_bike_handles_spoken_names():
@@ -41,6 +41,6 @@ def test_test_ride_rejects_double_booking_and_past_dates():
 
 
 def test_returning_caller_is_recognised():
-    tools.save_lead("+919999", interest="Ntorq 125", temperature="warm")
+    insert("calls", phone="+919999", name="Ravi", interest="Ntorq 125", summary="Asked about Ntorq EMI.")
     assert tools.caller_context("+919999").startswith("Returning caller")
     assert tools.caller_context("+910000") == "New caller."

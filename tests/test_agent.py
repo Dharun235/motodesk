@@ -1,108 +1,99 @@
-"""The Gemini tool loop, driven by a scripted fake stream instead of the API."""
+"""Call loop against a scripted fake Gemini Live session: audio and transcripts out, tools in, end after goodbye."""
 
 import asyncio
-import json
 from types import SimpleNamespace as NS
 
 from google.genai import types
 
-from motodesk import agent
+from motodesk import agent, memory
 
 
-def chunk(*parts: types.Part):
-    return NS(candidates=[NS(content=NS(parts=list(parts)))])
+def content(**kw):
+    base = dict(interrupted=None, model_turn=None, input_transcription=None, output_transcription=None, turn_complete=None)
+    return NS(tool_call=None, server_content=NS(**{**base, **kw}))
 
 
-def text(t: str) -> types.Part:
-    return types.Part.from_text(text=t)
+def tool_call(name, **args):
+    return NS(tool_call=NS(function_calls=[types.FunctionCall(id="1", name=name, args=args)]), server_content=None)
 
 
-def fn(name: str, args: dict, call_id: str = "c1") -> types.Part:
-    return types.Part(function_call=types.FunctionCall(id=call_id, name=name, args=args))
+class FakeSession:
+    """Replays one scripted batch of messages per receive() call, recording what the call sends back."""
+
+    def __init__(self, script):
+        self.script, self.sent = list(script), []
+
+    async def receive(self):
+        if not self.script:
+            await asyncio.sleep(3600)
+        for msg in self.script.pop(0):
+            yield msg
+
+    async def send_client_content(self, turns):
+        self.sent.append(("text", turns.parts[0].text))
+
+    async def send_realtime_input(self, audio):
+        self.sent.append(("audio", len(audio.data)))
+
+    async def send_tool_response(self, function_responses):
+        self.sent.append(("tool", [r.response["result"] for r in function_responses]))
 
 
-def fake_client(turns: list[list]):
-    """Each turn is a list of chunks, returned as one streamed generate_content call."""
-    it, requests = iter(turns), []
+def run_call(monkeypatch, script, actions):
+    session = FakeSession(script)
 
-    async def stream(**kw):
-        requests.append([c.model_copy(deep=True) for c in kw["contents"]])
-        chunks = next(it)
+    class Ctx:
+        async def __aenter__(self):
+            return session
 
-        async def gen():
-            for c in chunks:
-                yield c
-        return gen()
+        async def __aexit__(self, *exc):
+            return False
 
-    return NS(aio=NS(models=NS(generate_content_stream=stream)), requests=requests)
+    monkeypatch.setattr(agent, "client", lambda: NS(aio=NS(live=NS(connect=lambda **kw: Ctx()))))
+    monkeypatch.setattr(memory, "summarise", lambda t: {"summary": "test", "temperature": "warm"})
+    events = []
 
+    async def emit(kind, data):
+        events.append((kind, data))
 
-def run_turn(monkeypatch, turns, prompt="hi"):
-    sent = []
+    async def main():
+        async with agent.Call("+911234", emit) as call:
+            await actions(call)
+            await asyncio.sleep(0.05)
 
-    async def send(m):
-        sent.append(m)
-
-    fake = fake_client(turns)
-    monkeypatch.setattr(agent, "client", lambda: fake)
-    real_sleep = asyncio.sleep
-    monkeypatch.setattr(asyncio, "sleep", lambda s: real_sleep(0))  # skip the goodbye-playback wait
-
-    async def go():
-        call = agent.Call(send, phone="+914")
-        call.on_prompt(prompt)
-        await call.task
-        return call
-
-    return asyncio.run(go()), sent, fake.requests
+    asyncio.run(main())
+    return events, session.sent
 
 
-def test_tool_loop_streams_text_and_appends_pairs(monkeypatch):
-    call, sent, reqs = run_turn(monkeypatch, [
-        [chunk(text("One moment.")), chunk(fn("bike_details", {"bike": "Activa"}))],
-        [chunk(text("Activa is ")), chunk(text("in stock."))],
-    ])
-    assert [c.role for c in call.history] == ["user", "model", "user", "model"]
-    result = call.history[2].parts[0].function_response
-    assert result.id == "c1" and result.response["result"]["bike"] == "Honda Activa"
-    assert len(reqs[1]) == 3  # second request carries the tool result
-    tokens = "".join(m["token"] for m in sent if m["type"] == "text")
-    assert tokens == "One moment. Activa is in stock." and sent[-1]["last"] is True
+def test_audio_transcripts_and_tool_round_trip(monkeypatch):
+    script = [[
+        content(input_transcription=NS(text="Ntorq price?")),
+        content(model_turn=NS(parts=[NS(inline_data=NS(data=b"\x00\x01"))]), output_transcription=NS(text="One moment.")),
+        tool_call("bike_details", bike="ntorq"),
+        content(turn_complete=True),
+        content(output_transcription=NS(text="About ninety thousand.")),
+        content(turn_complete=True),
+    ]]
+    events, sent = run_call(monkeypatch, script, lambda call: call.audio(b"\x00" * 320))
+    kinds = [k for k, _ in events]
+    assert kinds == ["heard", "audio", "said", "said", "turn"]  # the tool pause is not reported as a finished turn
+    assert sent[0] == ("audio", 320)
+    assert sent[1][0] == "tool" and sent[1][1][0]["bike"] == "TVS Ntorq 125"
 
 
-def test_language_switch_and_end_call(monkeypatch):
-    _, sent, _ = run_turn(monkeypatch, [
-        [chunk(fn("switch_language", {"language": "ta-IN"}))],
-        [chunk(text("Nandri!"), fn("end_call", {}, "c2"))],
-        [chunk(text(" "))],
-    ])
-    assert {"type": "language", "ttsLanguage": "ta-IN", "transcriptionLanguage": "ta-IN"} in sent
-    assert sent[-1] == {"type": "end", "handoffData": json.dumps({"action": "end"})}
+def test_end_call_ends_after_goodbye(monkeypatch):
+    script = [[content(output_transcription=NS(text="Bye!")), tool_call("end_call"), content(turn_complete=True)]]
+    events, _ = run_call(monkeypatch, script, lambda call: call.say("bye"))
+    assert events[-1] == ("end", {"action": "end"})
 
 
-def test_bad_tool_args_become_error_results(monkeypatch):
-    call, _, _ = run_turn(monkeypatch, [
-        [chunk(fn("emi_quote", {"bike": "Activa"}))],
-        [chunk(text("How much down payment?"))],
-    ])
-    assert "error" in call.history[2].parts[0].function_response.response["result"]
+def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
+    script = [[tool_call("emi_quote", bike="ntorq"), tool_call("transfer_to_staff", reason="discount")]]
+    _, sent = run_call(monkeypatch, script, lambda call: call.say("hi"))
+    results = [r for kind, r in sent if kind == "tool"]
+    assert "error" in results[0][0] and "error" in results[1][0]
 
 
-def test_empty_reply_keeps_history_valid(monkeypatch):
-    call, sent, _ = run_turn(monkeypatch, [[NS(candidates=[])]])
-    assert [c.role for c in call.history] == ["user"] and "once more" in sent[0]["token"]
-
-
-def test_interrupt_note_merges_into_unanswered_turn(monkeypatch):
-    async def go():
-        call = agent.Call(lambda m: asyncio.sleep(0), phone="")
-        monkeypatch.setattr(agent.Call, "_reply", lambda self: asyncio.sleep(0))
-        call.on_prompt("price of activa?")  # imagine this reply got cut off before finishing
-        call.on_interrupt("The Activa costs")
-        call.on_prompt("what colours?")
-        await call.task
-        return call
-
-    call = asyncio.run(go())
-    assert len(call.history) == 1
-    assert call.history[0].parts[1].text.startswith('[You were cut off; the caller only heard: "The Activa costs"]')
+def test_interruption_clears_playback(monkeypatch):
+    events, _ = run_call(monkeypatch, [[content(interrupted=True)]], lambda call: call.say("wait"))
+    assert ("clear", None) in events

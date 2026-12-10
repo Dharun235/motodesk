@@ -1,4 +1,4 @@
-"""Showroom data (read-only JSON) and call records (SQLite: leads, test rides)."""
+"""Showroom data (read-only JSON) and call records (SQLite: call summaries, test rides)."""
 
 import json
 import os
@@ -11,9 +11,9 @@ SHOWROOM, BIKES = DATA["showroom"], DATA["bikes"]
 DB = sqlite3.connect(os.environ.get("MOTODESK_DB", "motodesk.db"), check_same_thread=False)
 DB.row_factory = sqlite3.Row
 DB.executescript("""
-CREATE TABLE IF NOT EXISTS leads (
-  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT,
-  interest TEXT, budget TEXT, temperature TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, interest TEXT,
+  budget TEXT, temperature TEXT, summary TEXT, follow_up TEXT, transcript TEXT);
 CREATE TABLE IF NOT EXISTS test_rides (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT,
   bike_id TEXT, date TEXT, slot TEXT, UNIQUE(bike_id, date, slot));
@@ -45,7 +45,7 @@ def rows(sql: str, *args) -> list[dict]:
 
 
 def caller_history(phone: str) -> list[dict]:
-    """Past leads and test rides for a phone number, newest first."""
-    leads = rows("SELECT ts, interest, budget, notes FROM leads WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
+    """What we remember about a caller: recent call summaries and test rides, newest first."""
+    calls = rows("SELECT ts, name, interest, summary, follow_up FROM calls WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
     rides = rows("SELECT ts, bike_id, date, slot FROM test_rides WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
-    return [{"lead": r} for r in leads] + [{"test_ride": r} for r in rides]
+    return [{"call": r} for r in calls] + [{"test_ride": r} for r in rides]

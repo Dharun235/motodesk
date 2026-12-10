@@ -1,36 +1,80 @@
-"""HTTP + WebSocket entry points: Twilio voice webhook, Conversation Relay socket, handoff, leads dashboard."""
+"""HTTP + WebSocket entry points: browser talk page, Twilio phone line (Media Streams), and the owner dashboard.
 
+Both transports feed the same `Call`: the browser sends 16 kHz PCM directly (free); Twilio sends 8 kHz mu-law.
+"""
+
+import asyncio
+import base64
 import json
 import os
 import secrets
 from html import escape
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect  # noqa: E402
-from fastapi.responses import HTMLResponse, Response  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, Response  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 from twilio.request_validator import RequestValidator  # noqa: E402
 
+from motodesk import audio  # noqa: E402
 from motodesk.agent import Call  # noqa: E402
-from motodesk.store import BIKES, SHOWROOM, rows  # noqa: E402
+from motodesk.store import SHOWROOM, rows  # noqa: E402
 
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
-
-# Voices per language: Twilio's recommended Conversation Relay defaults for Indian languages.
-LANGS = {
-    "en-IN": ("ElevenLabs", "mCQMfsqGDT6IDkEKR20a", "Deepgram", "nova-3-general"),
-    "hi-IN": ("ElevenLabs", "IvLWq57RKibBrqZGpQrC", "Deepgram", "nova-3-general"),
-    "ta-IN": ("ElevenLabs", "ZhJ5LanYnCmLKQUXvsV7", "Google", "long"),
-}
-GREETING = (f"Vanakkam, welcome to {SHOWROOM['name']}! I'm Maya, the showroom's AI assistant. "
-            "You can talk to me in English, Tamil, or Hindi. Which bike are you looking for today?")
-HINTS = ",".join(sorted({b["brand"] for b in BIKES} | {b["model"] for b in BIKES}))
+HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: say Vanakkam, welcome to {SHOWROOM['name']}, "
+         "you are Maya, the AI assistant, they can speak English, Tamil, or Hindi, and ask which bike they are looking for.]")
+PAGE = Path(__file__).parent / "web" / "index.html"
 
 app = FastAPI(title="MotoDesk")
 
+
+@app.get("/")
+def page() -> FileResponse:
+    """The 'Talk to Maya' page: a free voice channel from any browser."""
+    return FileResponse(PAGE)
+
+
+@app.websocket("/talk")
+async def talk(ws: WebSocket) -> None:
+    """Browser call: binary frames are 16 kHz PCM in / 24 kHz PCM out; text frames are JSON events."""
+    await ws.accept()
+    visitor = ws.query_params.get("id", "")[:40]
+    done = asyncio.Event()
+
+    async def emit(kind: str, data) -> None:
+        if kind == "audio":
+            await ws.send_bytes(data)
+        else:
+            await ws.send_json({"type": kind, "data": data})
+        if kind == "end":
+            done.set()
+
+    try:
+        async with Call(f"web:{visitor}" if visitor else "web", emit) as call:
+            await call.say(HELLO)
+            reader = asyncio.create_task(_browser_reader(ws, call))
+            await asyncio.wait([reader, asyncio.create_task(done.wait())], return_when=asyncio.FIRST_COMPLETED)
+            reader.cancel()
+    except WebSocketDisconnect:
+        pass
+
+
+async def _browser_reader(ws: WebSocket, call: Call) -> None:
+    while True:
+        msg = await ws.receive()
+        if msg["type"] == "websocket.disconnect":
+            return
+        if msg.get("bytes"):
+            await call.audio(msg["bytes"])
+        elif msg.get("text"):
+            await call.say(json.loads(msg["text"])["text"])  # typed message from the page
+
+
+# --- Phone line via Twilio Media Streams (needs a Twilio number; same brain as the browser) ---
 
 def twilio_signed(url: str, params: dict, signature: str) -> bool:
     """Check X-Twilio-Signature. Skipped (True) when no auth token is configured, i.e. local dev."""
@@ -52,65 +96,66 @@ def twiml(body: str) -> Response:
 
 
 @app.post("/voice")
-async def voice(request: Request, _: dict = Depends(verify_http)) -> Response:
-    """Incoming call: hand the audio to Conversation Relay, which talks to our /ws socket."""
+async def voice(request: Request, params: dict = Depends(verify_http)) -> Response:
+    """Incoming phone call: stream its audio to our /stream socket."""
     host = request.headers["host"]  # the tunnel/deployment hostname Twilio dialled, so no URL config is needed
-    tts, voice_id, stt, model = LANGS["en-IN"]
-    languages = "".join(
-        f'<Language code="{c}" ttsProvider="{t}" voice="{v}" transcriptionProvider="{s}" speechModel="{m}"/>'
-        for c, (t, v, s, m) in LANGS.items()
-    )
-    return twiml(
-        f'<Connect action="https://{host}/handoff">'
-        f'<ConversationRelay url="wss://{host}/ws" welcomeGreeting="{escape(GREETING)}" language="en-IN" '
-        f'ttsProvider="{tts}" voice="{voice_id}" transcriptionProvider="{stt}" speechModel="{model}" '
-        f'interruptible="any" hints="{escape(HINTS)}">{languages}</ConversationRelay></Connect>'
-    )
+    return twiml(f'<Connect><Stream url="wss://{host}/stream">'
+                 f'<Parameter name="from" value="{escape(params.get("From", ""))}"/></Stream></Connect>')
 
 
-@app.post("/handoff")
-async def handoff(params: dict = Depends(verify_http)) -> Response:
-    """Conversation Relay ended: transfer to a salesperson if the agent asked for it, else hang up."""
-    data = json.loads(params.get("HandoffData") or "{}")
-    if data.get("action") == "transfer" and STAFF_PHONE:
-        return twiml(f"<Dial>{escape(STAFF_PHONE)}</Dial>")
-    return twiml("<Hangup/>")
-
-
-@app.websocket("/ws")
-async def relay(ws: WebSocket) -> None:
-    """Conversation Relay socket: text in (caller speech), text out (agent speech)."""
-    if not twilio_signed(f"wss://{ws.headers['host']}/ws", {}, ws.headers.get("x-twilio-signature", "")):
+@app.websocket("/stream")
+async def stream(ws: WebSocket) -> None:
+    """Twilio Media Streams socket: mu-law audio both ways; hang up or transfer after Maya's goodbye plays."""
+    if not twilio_signed(f"wss://{ws.headers['host']}/stream", {}, ws.headers.get("x-twilio-signature", "")):
         await ws.close(code=1008)
         return
     await ws.accept()
-    call: Call | None = None
+    start = {}
+    while start.get("event") != "start":
+        start = await ws.receive_json()
+    sid, call_sid = start["start"]["streamSid"], start["start"]["callSid"]
+    ending: dict = {}
+
+    async def emit(kind: str, data) -> None:
+        if kind == "audio":
+            await ws.send_json({"event": "media", "streamSid": sid, "media": {"payload": base64.b64encode(audio.gemini_to_twilio(data)).decode()}})
+        elif kind == "clear":
+            await ws.send_json({"event": "clear", "streamSid": sid})
+        elif kind == "end":
+            ending.update(data)
+            await ws.send_json({"event": "mark", "streamSid": sid, "mark": {"name": "end"}})  # echoed once the goodbye has played
+
     try:
-        while True:
-            msg = await ws.receive_json()
-            if msg["type"] == "setup":
-                call = Call(ws.send_json, phone=msg.get("from", ""))
-                print(f"[call] {msg['callSid']} from ...{call.phone[-4:]}")
-            elif msg["type"] == "prompt" and msg.get("last", True):
-                print(f"[caller] {msg['voicePrompt']}")
-                call.on_prompt(msg["voicePrompt"])
-            elif msg["type"] == "interrupt":
-                call.on_interrupt(msg.get("utteranceUntilInterrupt", ""))
-            elif msg["type"] == "error":
-                print(f"[relay error] {msg.get('description')}")
+        async with Call(start["start"].get("customParameters", {}).get("from", ""), emit) as call:
+            await call.say(HELLO)
+            while True:
+                msg = await ws.receive_json()
+                if msg["event"] == "media":
+                    await call.audio(audio.twilio_to_gemini(base64.b64decode(msg["media"]["payload"])))
+                elif msg["event"] == "mark" and msg["mark"]["name"] == "end":
+                    await asyncio.to_thread(_finish, call_sid, ending)
+                    break
+                elif msg["event"] == "stop":
+                    break
     except WebSocketDisconnect:
         pass
-    finally:
-        if call:
-            call.cancel()
 
+
+def _finish(call_sid: str, ending: dict) -> None:
+    """Transfer to a salesperson or hang up, by redirecting the live call."""
+    from twilio.rest import Client
+    body = f"<Dial>{escape(STAFF_PHONE)}</Dial>" if ending.get("action") == "transfer" and STAFF_PHONE else "<Hangup/>"
+    Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"]).calls(call_sid).update(twiml=f"<Response>{body}</Response>")
+
+
+# --- Owner dashboard ---
 
 basic = HTTPBasic()
 
 
 @app.get("/leads", response_class=HTMLResponse)
 def leads(creds: HTTPBasicCredentials = Depends(basic)) -> str:
-    """Owner dashboard: leads and test rides captured by the agent. Basic auth with DASHBOARD_PASSWORD."""
+    """Owner dashboard: call summaries and test rides. Basic auth with DASHBOARD_PASSWORD."""
     password = os.environ.get("DASHBOARD_PASSWORD", "")
     if not password or not secrets.compare_digest(creds.password, password):
         raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
@@ -123,8 +168,8 @@ def leads(creds: HTTPBasicCredentials = Depends(basic)) -> str:
         return f"<h2>{title}</h2><table><tr>{head}</tr>{body}</table>"
 
     return (f"<html><head><title>{SHOWROOM['name']} leads</title><style>body{{font-family:sans-serif;margin:2em}}"
-            "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}</style></head><body>"
+            "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}</style></head><body>"
             f"<h1>{escape(SHOWROOM['name'])}</h1>"
             + table("Test rides", rows("SELECT * FROM test_rides ORDER BY date, slot"))
-            + table("Leads", rows("SELECT * FROM leads ORDER BY id DESC"))
+            + table("Calls", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
             + "</body></html>")

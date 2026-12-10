@@ -1,4 +1,4 @@
-"""Local phone testing in one command: cloudflared tunnel -> Twilio number webhook -> uvicorn."""
+"""Run MotoDesk publicly in one command: cloudflared tunnel -> (Twilio number webhook, if configured) -> uvicorn."""
 
 import os
 import re
@@ -32,14 +32,16 @@ def point_number(host: str) -> None:
     if not matches:
         raise SystemExit(f"{number} is not a number on this Twilio account")
     matches[0].update(voice_url=f"https://{host}/voice", voice_method="POST")
-    print(f"[dev] {number} -> https://{host}/voice   dashboard: https://{host}/leads")
+    print(f"[dev] phone {number} -> https://{host}/voice")
 
 
 def main() -> None:
     load_dotenv()
     tunnel, host = open_tunnel()
     try:
-        point_number(host)
+        print(f"[dev] talk to Maya: https://{host}/   dashboard: https://{host}/leads")
+        if os.environ.get("TWILIO_PHONE_NUMBER", "").startswith("+") and len(os.environ["TWILIO_PHONE_NUMBER"]) > 8:
+            point_number(host)
         uvicorn.run("motodesk.app:app", port=PORT)
     finally:
         tunnel.terminate()

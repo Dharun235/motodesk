@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to Maya</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #1d1d1f; background: #fafafa; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  p.sub { margin: 0 0 20px; color: #666; }
+  button#call { font-size: 1.1rem; padding: 14px 28px; border: 0; border-radius: 999px; background: #0a7d32; color: #fff; cursor: pointer; }
+  button#call.live { background: #c62828; }
+  #status { margin-left: 12px; color: #666; }
+  #log { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; line-height: 1.4; }
+  .maya { background: #fff; border: 1px solid #e0e0e0; align-self: flex-start; }
+  .caller { background: #0a7d32; color: #fff; align-self: flex-end; }
+  form { margin-top: 16px; display: none; gap: 8px; }
+  form input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
+  small { display: block; margin-top: 24px; color: #888; }
+</style>
+</head>
+<body>
+<h1>Talk to Maya</h1>
+<p class="sub">AI front desk of the showroom. Ask about bikes, prices, EMI, exchange, or book a test ride, in English, Tamil, or Hindi.</p>
+<button id="call">Start call</button><span id="status"></span>
+<form id="type"><input id="text" placeholder="Or type a message" autocomplete="off"><button>Send</button></form>
+<div id="log"></div>
+<small>Headphones give the best experience. Maya remembers returning callers on this browser.</small>
+
+<script>
+// Mic -> 16 kHz PCM16 chunks (AudioWorklet); server -> 24 kHz PCM16 played back gaplessly.
+const worklet = `class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = []; }
+  process([input]) {
+    const ch = input[0]; if (!ch) return true;
+    for (const s of ch) this.buf.push(Math.max(-1, Math.min(1, s)) * 0x7fff);
+    if (this.buf.length >= 1600) { this.port.postMessage(Int16Array.from(this.buf).buffer, []); this.buf = []; }  // 100 ms
+    return true;
+  }
+}
+registerProcessor('mic', Mic);`;
+
+const id = localStorage.mayaId || (localStorage.mayaId = crypto.randomUUID());
+const $ = (s) => document.querySelector(s);
+let ws, micCtx, outCtx, stream, playAt = 0, sources = [], last = null;
+
+function say(who, text) {
+  if (last && last.who === who) { last.el.textContent += text; return; }
+  const el = document.createElement('div');
+  el.className = `msg ${who}`; el.textContent = text;
+  $('#log').append(el); last = { who, el };
+  el.scrollIntoView({ block: 'end' });
+}
+
+function play(buf) {
+  const pcm = new Int16Array(buf), f = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 0x8000;
+  const b = outCtx.createBuffer(1, f.length, 24000); b.copyToChannel(f, 0);
+  const src = outCtx.createBufferSource(); src.buffer = b; src.connect(outCtx.destination);
+  playAt = Math.max(playAt, outCtx.currentTime + 0.05); src.start(playAt); playAt += b.duration;
+  sources.push(src); src.onended = () => (sources = sources.filter((s) => s !== src));
+}
+
+function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; }
+
+async function start() {
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  micCtx = new AudioContext({ sampleRate: 16000 }); outCtx = new AudioContext({ sampleRate: 24000 });
+  await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' })));
+  const node = new AudioWorkletNode(micCtx, 'mic');
+  micCtx.createMediaStreamSource(stream).connect(node);
+
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/talk?id=${id}`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { $('#status').textContent = 'Connected'; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data); };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') return play(e.data);
+    const m = JSON.parse(e.data);
+    if (m.type === 'said') say('maya', m.data);
+    else if (m.type === 'heard') say('caller', m.data);
+    else if (m.type === 'clear') stopPlayback();
+    else if (m.type === 'end') setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+  };
+  ws.onclose = () => stop();
+  $('#call').textContent = 'End call'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
+}
+
+function stop() {
+  if (!ws) return;
+  ws.close(); ws = null;
+  stream?.getTracks().forEach((t) => t.stop()); micCtx?.close(); outCtx?.close();
+  sources = []; playAt = 0;
+  $('#status').textContent = 'Call ended'; $('#call').textContent = 'Start call'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
+}
+
+$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.message)));
+$('#type').onsubmit = (e) => {
+  e.preventDefault();
+  const t = $('#text').value.trim(); if (!t || !ws) return;
+  ws.send(JSON.stringify({ text: t })); say('caller', t); last = null; $('#text').value = '';
+};
+</script>
+</body>
+</html>

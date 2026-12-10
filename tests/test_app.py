@@ -1,35 +1,49 @@
-"""HTTP routes and the Conversation Relay socket, with the LLM replaced by a stub."""
+"""HTTP surface: talk page, Twilio Media Streams TwiML, browser socket, dashboard auth."""
+
 
 from fastapi.testclient import TestClient
 
-from motodesk import agent
 from motodesk import app as app_module
 
 client = TestClient(app_module.app)
 
 
-def test_voice_returns_conversation_relay_twiml():
-    r = client.post("/voice", data={"From": "+911"})
-    assert r.status_code == 200
-    assert "<ConversationRelay" in r.text and 'code="ta-IN"' in r.text and "wss://" in r.text
+def test_page_is_served():
+    assert "Talk to Maya" in client.get("/").text
 
 
-def test_handoff_hangs_up_without_staff():
-    r = client.post("/handoff", data={"HandoffData": '{"action": "transfer"}'})
-    assert "<Hangup/>" in r.text
+def test_voice_returns_stream_twiml():
+    r = client.post("/voice", data={"From": "+15550001111"})
+    assert '<Stream url="wss://testserver/stream">' in r.text and 'value="+15550001111"' in r.text
 
 
-def test_relay_streams_reply(monkeypatch):
-    async def fake_reply(self):
-        await self.say("Hello caller")
-        await self.send({"type": "text", "token": "", "last": True})
+def test_browser_socket_bridges_audio_and_events(monkeypatch):
+    got = []
 
-    monkeypatch.setattr(agent.Call, "_reply", fake_reply)
-    with client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "setup", "callSid": "CA1", "from": "+911234"})
-        ws.send_json({"type": "prompt", "voicePrompt": "hi", "last": True})
-        assert ws.receive_json() == {"type": "text", "token": "Hello caller", "last": False}
-        assert ws.receive_json()["last"] is True
+    class FakeCall:
+        def __init__(self, phone, emit):
+            self.phone, self.emit = phone, emit
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def say(self, text):
+            got.append(("say", self.phone, text[:20]))
+
+        async def audio(self, pcm):
+            got.append(("audio", len(pcm)))
+            await self.emit("audio", b"\x01\x02")
+            await self.emit("end", {"action": "end"})
+
+    monkeypatch.setattr(app_module, "Call", FakeCall)
+    with client.websocket_connect("/talk?id=abc") as ws:
+        ws.send_bytes(b"\x00" * 640)
+        assert ws.receive_bytes() == b"\x01\x02"
+        assert ws.receive_json() == {"type": "end", "data": {"action": "end"}}
+    assert got[0][:2] == ("say", "web:abc") and ("audio", 640) in got
 
 
 def test_leads_requires_password():

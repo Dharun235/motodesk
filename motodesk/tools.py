@@ -1,14 +1,14 @@
-"""Tools the voice agent can call: inventory lookup, finance, bookings, leads, SMS, and call control."""
+"""Tools the voice agent can call: inventory lookup, finance, test rides, SMS, and call control."""
 
 import asyncio
+import json
 import os
 import sqlite3
 from datetime import date
 
 from motodesk.store import BIKES, SHOWROOM, caller_history, find_bike, insert
 
-LANGUAGES = {"en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil"}
-CALL_CONTROL = {"switch_language", "transfer_to_staff", "end_call"}  # handled by the agent, not here
+CALL_CONTROL = {"transfer_to_staff", "end_call"}  # handled by the call itself, not here
 
 
 def _obj(props: dict, required: list[str]) -> dict:
@@ -34,15 +34,8 @@ SCHEMAS = [
          "name": {"type": "string"}, "bike": {"type": "string"},
          "date": {"type": "string", "description": "YYYY-MM-DD"},
          "slot": {"type": "string", "enum": SHOWROOM["test_ride_slots"]}}, ["name", "bike", "date", "slot"])},
-    {"name": "save_lead", "description": "Record what the caller wants so the sales team can follow up. Call once before the call ends if they showed any buying interest.",
-     "parameters": _obj({
-         "name": {"type": "string"}, "interest": {"type": "string", "description": "Bikes or needs discussed"},
-         "budget": {"type": "string"}, "temperature": {"type": "string", "enum": ["hot", "warm", "cold"]},
-         "notes": {"type": "string", "description": "Exchange, finance, timeline, objections"}}, ["interest", "temperature"])},
     {"name": "send_sms", "description": "Text the caller a short summary (bike, price, booking, address). Offer it; send only if they agree.",
      "parameters": _obj({"text": {"type": "string", "description": "Under 300 characters, plain text"}}, ["text"])},
-    {"name": "switch_language", "description": "Switch speech recognition and voice to the caller's language. Use as soon as they speak or ask for Hindi or Tamil.",
-     "parameters": _obj({"language": {"type": "string", "enum": list(LANGUAGES)}}, ["language"])},
     {"name": "transfer_to_staff", "description": "Hand the call to a human salesperson. Use when asked for a person, for negotiation beyond listed offers, or complaints.",
      "parameters": _obj({"reason": {"type": "string"}}, ["reason"])},
     {"name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
@@ -120,17 +113,9 @@ def book_test_ride(phone: str, name: str, bike: str, date: str, slot: str) -> di
         ride_id = insert("test_rides", phone=phone, name=name, bike_id=b["id"], date=date, slot=slot)
     except sqlite3.IntegrityError:
         return {"error": f"{slot} on {date} is taken for {b['model']}. Offer another slot."}
-    _notify_owner(f"Test ride booked: {name} ({phone}), {b['brand']} {b['model']}, {date} {slot}")
+    notify_owner(f"Test ride booked: {name} ({phone}), {b['brand']} {b['model']}, {date} {slot}")
     return {"booking_id": ride_id, "bike": f"{b['brand']} {b['model']}", "date": date, "slot": slot,
             "bring": "driving licence", "address": SHOWROOM["address"]}
-
-
-def save_lead(phone: str, interest: str, temperature: str, name: str = "", budget: str = "", notes: str = "") -> dict:
-    """Store a sales lead for follow-up."""
-    lead_id = insert("leads", phone=phone, name=name, interest=interest, budget=budget, temperature=temperature, notes=notes)
-    if temperature == "hot":
-        _notify_owner(f"Hot lead: {name or 'caller'} ({phone}) - {interest}. {notes}")
-    return {"lead_id": lead_id}
 
 
 def _today() -> str:
@@ -144,10 +129,13 @@ def _sms(to: str, body: str) -> None:
         print(f"[sms skipped -> {to}] {body}")
         return
     from twilio.rest import Client
-    Client(sid, token).messages.create(to=to, from_=sender, body=body)
+    try:
+        Client(sid, token).messages.create(to=to, from_=sender, body=body)
+    except Exception as e:  # no balance or unverified number must not break a booking mid-call
+        print(f"[sms failed -> {to[-4:]}] {e!r}")
 
 
-def _notify_owner(body: str) -> None:
+def notify_owner(body: str) -> None:
     if owner := os.environ.get("OWNER_PHONE"):
         _sms(owner, body)
 
@@ -162,8 +150,6 @@ async def run(name: str, args: dict, phone: str) -> dict | list:
         return emi_quote(**args)
     if name == "book_test_ride":
         return await asyncio.to_thread(book_test_ride, phone, **args)
-    if name == "save_lead":
-        return await asyncio.to_thread(save_lead, phone, **args)
     if name == "send_sms":
         await asyncio.to_thread(_sms, phone, args["text"])
         return {"sent": True}
@@ -171,6 +157,9 @@ async def run(name: str, args: dict, phone: str) -> dict | list:
 
 
 def caller_context(phone: str) -> str:
-    """One line about a returning caller, or empty for a new one."""
+    """What Maya knows about this caller before they speak."""
     history = caller_history(phone)
-    return f"Returning caller. Earlier contact: {history}" if history else "New caller."
+    if not history:
+        return "New caller."
+    return ("Returning caller. What we remember (newest first): " + json.dumps(history, ensure_ascii=False)
+            + "\nGreet them by name if known and pick up where they left off, without reading this back to them.")
