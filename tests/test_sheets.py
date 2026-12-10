@@ -47,3 +47,17 @@ def test_writes_mirror_and_restore(monkeypatch):
 
     store.execute("DELETE FROM callbacks WHERE name=?", "Amma")
     assert len(book.tabs["callbacks"].values) == 1  # header only
+
+
+def test_sheet_id_from_link_or_id():
+    sid = "1AbC-dEf_123"
+    assert sheets.sheet_id(f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid=0") == sid
+    assert sheets.sheet_id(f" {sid} ") == sid
+
+
+def test_unopenable_sheet_disables_sync_instead_of_crashing(monkeypatch):
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", '{"client_email": "x@y.iam.gserviceaccount.com"}')
+    monkeypatch.setenv("SHEET_ID", "nope")
+    sheets.book.cache_clear()
+    assert sheets.book() is None
+    sheets.book.cache_clear()

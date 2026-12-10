@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 from twilio.request_validator import RequestValidator  # noqa: E402
 
-from motodesk import audio  # noqa: E402
+from motodesk import audio, sheets  # noqa: E402
 from motodesk.agent import Call  # noqa: E402
 from motodesk.store import SHOWROOM, rows  # noqa: E402
 
@@ -41,7 +41,7 @@ app = FastAPI(title="MotoDesk")
 @app.get("/health")
 def health() -> dict:
     """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
-    return {"ok": True}
+    return {"ok": True, "sheets": sheets.book() is not None}
 
 
 @app.get("/")

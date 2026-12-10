@@ -6,6 +6,7 @@ rewritten, and at startup the tabs are loaded back into SQLite. Off unless GOOGL
 
 import json
 import os
+import re
 import threading
 from functools import cache
 
@@ -13,14 +14,26 @@ CELL_LIMIT = 45000  # Sheets caps a cell at 50,000 characters; long transcripts 
 _lock = threading.Lock()  # gspread clients aren't thread-safe, and tools write from worker threads
 
 
+def sheet_id(value: str) -> str:
+    """The id from either a bare id or a full spreadsheet link (people paste the link)."""
+    m = re.search(r"/d/([\w-]+)", value)
+    return m[1] if m else value.strip()
+
+
 @cache
 def book():
-    """The spreadsheet, or None when Sheets isn't configured (local dev, tests)."""
-    raw, sheet_id = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON"), os.environ.get("SHEET_ID")
-    if not (raw and sheet_id):
+    """The spreadsheet, or None when Sheets isn't configured or can't be opened (the app then runs on SQLite only)."""
+    raw, sid = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON"), os.environ.get("SHEET_ID")
+    if not (raw and sid):
         return None
     import gspread
-    return gspread.service_account_from_dict(json.loads(raw)).open_by_key(sheet_id)
+    try:
+        account = json.loads(raw)
+        return gspread.service_account_from_dict(account).open_by_key(sheet_id(sid))
+    except Exception as e:  # a bad id or missing share must not take the whole site down
+        hint = f"share the sheet with {account.get('client_email')} as Editor" if "account" in locals() else "check the key JSON"
+        print(f"[sheets] DISABLED, data will not persist: {type(e).__name__}. Check SHEET_ID and {hint}.")
+        return None
 
 
 def _tab(name: str):
