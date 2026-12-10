@@ -1,4 +1,4 @@
-"""Accounts: sign up once with the family invite code, then log in with username and password from any device.
+"""Accounts: sign up once with a username and password, then log in from any device.
 
 Passwords are stored as salted scrypt hashes. A login returns a signed token (username, expiry, HMAC), so no
 session table is needed and logins survive restarts as long as SESSION_SECRET stays the same.

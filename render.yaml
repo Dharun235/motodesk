@@ -19,8 +19,8 @@ services:
         sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
-      - key: ACCESS_PASSWORD
-        sync: false
+      - key: REQUIRE_LOGIN
+        value: "1"
       - key: SESSION_SECRET
         generateValue: true
       - key: CALLS_PER_DAY

@@ -43,7 +43,7 @@ flowchart LR
 - **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
 - **Guard rails:**
-  - Optional accounts: with `ACCESS_PASSWORD` set as a family invite code, people sign up once (username, password, invite code) and log in from any device. Passwords are salted scrypt hashes; logins are signed tokens (`SESSION_SECRET`) sent over the socket, never in a URL; failed sign-ins are capped per IP. Memory, bookings and limits follow the account.
+  - Optional accounts: with `REQUIRE_LOGIN=1`, people sign up once with a username and password and log in from any device. Passwords are salted scrypt hashes; logins are signed tokens (`SESSION_SECRET`) sent over the socket, never in a URL; failed sign-ins are capped per IP. Memory, bookings and limits follow the account.
   - Bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`); only the caller who booked can change one.
   - Limits that keep usage inside free quotas, all shown on the page: per call (`MAX_CALL_SECONDS`), per person per day (`PERSON_MINUTES`, `CALLS_PER_DAY`; a person is one browser), site-wide per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`).
   - Twilio signature checks, no full phone numbers in logs, dashboard behind a password.

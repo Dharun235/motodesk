@@ -39,7 +39,8 @@ RESET_TZ = ZoneInfo("America/Los_Angeles")  # Gemini free-tier limits reset at m
 calls_today: Counter = Counter()  # (quota day, person) -> calls started
 seconds_used: Counter = Counter()  # quota day -> seconds of talk, whole site
 person_seconds: Counter = Counter()  # (quota day, person) -> seconds of talk
-login_failures: Counter = Counter()  # (quota day, ip) -> failed sign-ins, to stop guessing
+login_failures: Counter = Counter()  # (quota day, ip) -> failed logins, to stop password guessing
+signups: Counter = Counter()  # (quota day, ip) -> accounts created
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
@@ -51,9 +52,9 @@ def health() -> dict:
     return {"ok": True, "sheets": sheets.book() is not None}
 
 
-def invite_code() -> str:
-    """ACCESS_PASSWORD doubles as the family invite code. When it is set, calls need an account; empty = open page."""
-    return os.environ.get("ACCESS_PASSWORD", "")
+def login_required() -> bool:
+    """REQUIRE_LOGIN set: calls need an account (username + password). Unset: open page (local dev)."""
+    return bool(os.environ.get("REQUIRE_LOGIN"))
 
 
 def bearer(request: Request) -> str | None:
@@ -63,7 +64,7 @@ def bearer(request: Request) -> str | None:
 
 
 def _attempt(request: Request, ok: bool) -> bool:
-    """Count failed sign-ins per IP per day (max 20) so passwords and the invite code can't be guessed."""
+    """Count failed sign-ins per IP per day (max 20) so passwords can't be guessed."""
     key = (quota_day(), client_ip(request))
     if login_failures[key] >= 20:
         return False
@@ -73,12 +74,14 @@ def _attempt(request: Request, ok: bool) -> bool:
 
 @app.post("/signup")
 async def signup(request: Request) -> dict:
-    """New account: needs the family invite code. Returns a login token or an error."""
+    """New account from a username and password. Returns a login token or an error."""
     body = await request.json()
-    if not _attempt(request, secrets.compare_digest(str(body.get("invite", "")).encode(), invite_code().encode())):
-        return {"error": "Wrong invite code."}
+    key = (quota_day(), client_ip(request))
+    if signups[key] >= 5:  # stops one visitor creating accounts to get more free minutes
+        return {"error": "Too many new accounts from here today. Try again tomorrow."}
     if error := accounts.signup(str(body.get("username", "")), str(body.get("password", ""))):
         return {"error": error}
+    signups[key] += 1
     return {"token": accounts.token(body["username"]), "username": accounts.clean(body["username"])}
 
 
@@ -104,7 +107,7 @@ async def talk(ws: WebSocket) -> None:
     global live_calls
     await ws.accept()
     visitor, username = ws.query_params.get("id", "")[:40], None
-    if invite_code():  # the page sends its login token as the first message, never in the URL (URLs get logged)
+    if login_required():  # the page sends its login token as the first message, never in the URL (URLs get logged)
         try:
             username = accounts.user(str(json.loads(await asyncio.wait_for(ws.receive_text(), 10)).get("token", "")))
         except Exception:
@@ -193,7 +196,7 @@ def quota(request: Request) -> dict:
     username = bearer(request)
     who, left = person(request.query_params.get("id", "")[:40], request, username), seconds_left()
     mine = min(person_seconds_left(who), left)  # the site budget can run out before a person's own
-    return {"locked": bool(invite_code()) and not username, "username": username, "percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
+    return {"locked": login_required() and not username, "username": username, "percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
             "my_minutes_left": mine // 60, "my_minutes_total": PERSON_MINUTES,
             "my_percent_left": round(100 * mine / (PERSON_MINUTES * 60)),
             "calls_left": max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)]),

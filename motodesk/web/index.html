@@ -35,7 +35,6 @@
 <form id="auth">
   <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
   <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
-  <input id="invite" type="password" placeholder="Family invite code" autocomplete="off" hidden>
   <button id="go">Log in</button>
   <span>No account? <a id="mode">Create one</a></span>
 </form>
@@ -147,18 +146,17 @@ function stop() {
 let signingUp = false;
 $('#mode').onclick = () => {
   signingUp = !signingUp;
-  $('#invite').hidden = !signingUp;
   $('#go').textContent = signingUp ? 'Create account' : 'Log in';
   $('#mode').textContent = signingUp ? 'Log in instead' : 'Create one';
   $('#pw').autocomplete = signingUp ? 'new-password' : 'current-password';
 };
 $('#auth').onsubmit = async (e) => {
   e.preventDefault();
-  const body = { username: $('#user').value, password: $('#pw').value, invite: $('#invite').value };
+  const body = { username: $('#user').value, password: $('#pw').value };
   const r = await (await fetch(signingUp ? '/signup' : '/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
   if (r.error) { $('#status').textContent = r.error; return; }
-  localStorage.mayaToken = r.token; $('#pw').value = ''; $('#invite').value = ''; $('#status').textContent = '';
+  localStorage.mayaToken = r.token; $('#pw').value = ''; $('#status').textContent = '';
   loadQuota();
 };
 $('#logout').onclick = () => { delete localStorage.mayaToken; stop(); loadQuota(); };

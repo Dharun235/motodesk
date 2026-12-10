@@ -73,11 +73,11 @@ def test_quota_reports_budget_and_calls_left(monkeypatch):
 
 
 def test_accounts_gate_calls(monkeypatch):
-    monkeypatch.setenv("ACCESS_PASSWORD", "family-invite")
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
     assert client.get("/quota").json()["locked"] is True
-    assert client.post("/signup", json={"username": "amma", "password": "secret1", "invite": "nope"}).json()["error"]
-    made = client.post("/signup", json={"username": "Amma", "password": "secret1", "invite": "family-invite"}).json()
+    made = client.post("/signup", json={"username": "Amma", "password": "secret1"}).json()
     assert made["username"] == "amma" and made["token"]
+    assert "taken" in client.post("/signup", json={"username": "amma", "password": "secret2"}).json()["error"]
     assert client.post("/login", json={"username": "amma", "password": "wrong1"}).json()["error"]
     tok = client.post("/login", json={"username": "amma", "password": "secret1"}).json()["token"]
     q = client.get("/quota", headers={"Authorization": f"Bearer {tok}"}).json()
@@ -85,6 +85,11 @@ def test_accounts_gate_calls(monkeypatch):
     with client.websocket_connect("/talk?id=x") as ws:
         ws.send_text('{"token": "forged.1.abc"}')
         assert ws.receive_json() == {"type": "busy", "data": "Please log in again."}
+
+
+def test_signups_capped_per_ip(monkeypatch):
+    monkeypatch.setattr(app_module, "signups", app_module.Counter({(app_module.quota_day(), "testclient"): 5}))
+    assert "Too many" in client.post("/signup", json={"username": "spam1", "password": "secret1"}).json()["error"]
 
 
 def test_leads_requires_password():
