@@ -68,12 +68,12 @@ function play(buf) {
 }
 
 async function loadQuota() {
-  const q = await (await fetch('/quota')).json();
+  const q = await (await fetch(`/quota?id=${id}`)).json();
   const reset = new Date(q.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  $('#quota .bar span').style.width = `${q.percent_left}%`;
-  $('#quota').classList.toggle('low', q.percent_left < 20);
-  $('#quota p').textContent = `Today: ${q.percent_left}% of talk time left (about ${q.minutes_left} min) · `
-    + `${q.calls_left} calls left for you · up to ${q.max_call_minutes} min per call · resets ${reset}`;
+  $('#quota .bar span').style.width = `${q.my_percent_left}%`;
+  $('#quota').classList.toggle('low', q.my_percent_left < 20);
+  $('#quota p').textContent = `Your talk time today: ${q.my_minutes_left} of ${q.my_minutes_total} min left · `
+    + `${q.calls_left} calls left · up to ${q.max_call_minutes} min per call · resets ${reset}`;
 }
 
 function startCountdown(seconds) {

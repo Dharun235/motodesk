@@ -49,8 +49,11 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
 
 def test_admit_limits_per_visitor_and_concurrency(monkeypatch):
     monkeypatch.setattr(app_module, "CALLS_PER_DAY", 2)
-    assert app_module.admit("1.2.3.4") is None and app_module.admit("1.2.3.4") is None
-    assert "used today's calls" in app_module.admit("1.2.3.4")
+    assert app_module.admit("id:a") is None and app_module.admit("id:a") is None
+    assert "used today's calls" in app_module.admit("id:a")
+    assert app_module.admit("id:b") is None  # another family member on the same WiFi has their own allowance
+    monkeypatch.setattr(app_module, "person_seconds", app_module.Counter({(app_module.quota_day(), "id:c"): 10**6}))
+    assert "your talk time" in app_module.admit("id:c")
     monkeypatch.setattr(app_module, "live_calls", app_module.MAX_CONCURRENT)
     assert "other calls" in app_module.admit("5.6.7.8")
 
@@ -58,11 +61,15 @@ def test_admit_limits_per_visitor_and_concurrency(monkeypatch):
 def test_quota_reports_budget_and_calls_left(monkeypatch):
     monkeypatch.setattr(app_module, "DAILY_MINUTES", 100)
     monkeypatch.setattr(app_module, "seconds_used", app_module.Counter({app_module.quota_day(): 25 * 60}))
-    q = client.get("/quota", headers={"x-forwarded-for": "9.9.9.9, 10.0.0.1"}).json()
+    monkeypatch.setattr(app_module, "PERSON_MINUTES", 20)
+    monkeypatch.setattr(app_module, "person_seconds", app_module.Counter({(app_module.quota_day(), "id:me"): 5 * 60}))
+    q = client.get("/quota?id=me").json()
     assert q["percent_left"] == 75 and q["minutes_left"] == 75
+    assert q["my_minutes_left"] == 15 and q["my_percent_left"] == 75
+    assert client.get("/quota", headers={"x-forwarded-for": "9.9.9.9, 10.0.0.1"}).json()["my_minutes_left"] == 20
     assert q["calls_left"] == app_module.CALLS_PER_DAY and "T00:00:00" in q["resets_at"]
     monkeypatch.setattr(app_module, "seconds_used", app_module.Counter({app_module.quota_day(): 100 * 60}))
-    assert "used up" in app_module.admit("9.9.9.9")
+    assert "used up" in app_module.admit("ip:9.9.9.9")
 
 
 def test_leads_requires_password():

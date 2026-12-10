@@ -25,3 +25,5 @@ services:
         value: "3"
       - key: DAILY_MINUTES
         value: "120"
+      - key: PERSON_MINUTES
+        value: "20"

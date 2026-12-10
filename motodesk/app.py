@@ -31,12 +31,14 @@ STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: welcome to {SHOWROOM['name']}, "
          "you are Maya, the AI assistant, and ask which bike they are looking for.]")
 PAGE = Path(__file__).parent / "web" / "index.html"
-CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "10"))  # per visitor IP: keeps a public demo inside free quotas
+CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "10"))  # per person: keeps a public demo inside free quotas
+PERSON_MINUTES = int(os.environ.get("PERSON_MINUTES", "20"))  # per person per day, so one caller can't use everyone's time
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_CALLS", "3"))
 DAILY_MINUTES = int(os.environ.get("DAILY_MINUTES", "120"))  # site-wide talk time; Gemini doesn't expose its own quota
 RESET_TZ = ZoneInfo("America/Los_Angeles")  # Gemini free-tier limits reset at midnight Pacific; ours follow
-calls_today: Counter = Counter()  # (quota day, ip) -> calls started
-seconds_used: Counter = Counter()  # quota day -> seconds of talk
+calls_today: Counter = Counter()  # (quota day, person) -> calls started
+seconds_used: Counter = Counter()  # quota day -> seconds of talk, whole site
+person_seconds: Counter = Counter()  # (quota day, person) -> seconds of talk
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
@@ -59,15 +61,16 @@ async def talk(ws: WebSocket) -> None:
     """Browser call: binary frames are 16 kHz PCM in / 24 kHz PCM out; text frames are JSON events."""
     global live_calls
     await ws.accept()
-    if busy := admit(client_ip(ws)):
+    visitor = ws.query_params.get("id", "")[:40]
+    who = person(visitor, ws)
+    if busy := admit(who):
         await ws.send_json({"type": "busy", "data": busy})
         await ws.close()
         return
     live_calls += 1
     started, day = datetime.now(RESET_TZ), quota_day()
-    limit = min(MAX_CALL_SECONDS, seconds_left())
+    limit = min(MAX_CALL_SECONDS, seconds_left(), person_seconds_left(who))
     await ws.send_json({"type": "limit", "data": limit})
-    visitor = ws.query_params.get("id", "")[:40]
     done = asyncio.Event()
 
     async def emit(kind: str, data) -> None:
@@ -88,13 +91,24 @@ async def talk(ws: WebSocket) -> None:
         pass
     finally:
         live_calls -= 1
-        seconds_used[day] += (datetime.now(RESET_TZ) - started).total_seconds()
+        talked = (datetime.now(RESET_TZ) - started).total_seconds()
+        seconds_used[day] += talked
+        person_seconds[(day, who)] += talked
 
 
 def client_ip(conn: Request | WebSocket) -> str:
     """The visitor's real IP behind a tunnel or host proxy, so per-visitor limits aren't shared by everyone."""
     h = conn.headers
     return h.get("cf-connecting-ip") or h.get("x-forwarded-for", "").split(",")[0].strip() or (conn.client.host if conn.client else "")
+
+
+def person(visitor: str, conn: Request | WebSocket) -> str:
+    """Who is calling, for limits: the id this browser keeps (so family members on one WiFi count separately), else the IP."""
+    return f"id:{visitor}" if visitor else f"ip:{client_ip(conn)}"
+
+
+def person_seconds_left(who: str) -> int:
+    return max(0, int(PERSON_MINUTES * 60 - person_seconds[(quota_day(), who)]))
 
 
 def quota_day():
@@ -105,13 +119,15 @@ def seconds_left() -> int:
     return max(0, int(DAILY_MINUTES * 60 - seconds_used[quota_day()]))
 
 
-def admit(ip: str) -> str | None:
+def admit(who: str) -> str | None:
     """None if this visitor may start a call now, else the reason shown to them."""
     if live_calls >= MAX_CONCURRENT:
         return "Maya is on other calls right now. Please try again in a minute."
     if seconds_left() < 30:
         return "Today's talk time is used up. It resets at the time shown below."
-    key = (quota_day(), ip)
+    key = (quota_day(), who)
+    if person_seconds_left(who) < 30:
+        return "You have used your talk time for today. It resets at the time shown below."
     if calls_today[key] >= CALLS_PER_DAY:
         return "You have used today's calls. Please try again after the reset time shown below."
     calls_today[key] += 1
@@ -120,11 +136,14 @@ def admit(ip: str) -> str | None:
 
 @app.get("/quota")
 def quota(request: Request) -> dict:
-    """What the page shows: share of today's talk time left, this visitor's calls left, and when both reset."""
+    """What the page shows: this person's minutes and calls left, the site's share left, and when all of it resets."""
     reset = datetime.combine(quota_day() + timedelta(days=1), time(), RESET_TZ)
-    left = seconds_left()
+    who, left = person(request.query_params.get("id", "")[:40], request), seconds_left()
+    mine = min(person_seconds_left(who), left)  # the site budget can run out before a person's own
     return {"percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
-            "calls_left": max(0, CALLS_PER_DAY - calls_today[(quota_day(), client_ip(request))]),
+            "my_minutes_left": mine // 60, "my_minutes_total": PERSON_MINUTES,
+            "my_percent_left": round(100 * mine / (PERSON_MINUTES * 60)),
+            "calls_left": max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)]),
             "max_call_minutes": MAX_CALL_SECONDS // 60, "resets_at": reset.isoformat()}
 
 
