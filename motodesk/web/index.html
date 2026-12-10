@@ -18,7 +18,7 @@
      COLOUR espresso ground, cream ink, brass gold leading, warm brown surfaces
      TYPE Catamaran (Tamil display) + Noto Sans Tamil
      LAYOUT phone: header, turntable, greeting, chat feed, call dock at the bottom; wider screens keep the same column */
-  :root { --ink: #f6ead6; --muted: #bfa98a; --gold: #e2b45c; --gold2: #b8863b; --card: rgba(255,240,215,.07); --line: rgba(226,180,92,.22); }
+  :root { --ink: #f6ead6; --muted: #bfa98a; --gold: #e2b45c; --gold2: #b8863b; --card: rgba(255,240,215,.07); --line: rgba(226,180,92,.22); --err: #f2a07b; --wa: #25d366; --end: #b04a2c; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; font-family: 'Noto Sans Tamil', system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent;
@@ -42,14 +42,17 @@
 
   /* hero: the turntable with the greeting laid over its foot */
   .hero { position: relative; margin: 6px -18px 0; }
-  #scene { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 36vh; transition: max-height .5s ease; }
-  .incall #scene { max-height: 22vh; }  /* during a call the chat gets the room */
+  #scene { position: relative; width: 100%; height: min(75vw, 387px, 36vh); transition: height .5s ease; }
+  @media (min-height: 780px) { #scene { height: 48vh; } }  /* tall phones: a bigger turntable instead of an empty gap */
+  .incall #scene { height: 22vh; }  /* during a call the chat gets the room */
+  @media (max-height: 700px) { .incall #scene { height: 17vh; } }
   .incall .sub { display: none; }
   #scene canvas { width: 100% !important; height: 100% !important; display: block; }
   #scene .fallback { position: absolute; inset: 0; display: none; place-items: center; }
   #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(226,180,92,.45), transparent 70%); }
   .caption { text-align: center; margin-top: 2px; padding: 0 18px; }
   #status { font-family: Catamaran, 'Noto Sans Tamil', sans-serif; font-size: clamp(1.6rem, 7vw, 2.1rem); line-height: 1.15; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; min-height: 1.5em; letter-spacing: .2px; }
+  .incall #status { font-family: inherit; font-size: 15px; font-weight: 600; min-height: 0; color: var(--gold); letter-spacing: 0; }
   .sub { font-size: 14px; color: var(--muted); margin-top: 4px; }
 
   /* login */
@@ -58,12 +61,15 @@
   input { flex: 1; min-width: 0; padding: 13px 16px; border-radius: 14px; font: inherit; font-size: 16px; color: var(--ink); background: rgba(0,0,0,.25); border: 1px solid var(--line); outline: 2px solid transparent; }
   input:focus { outline-color: var(--gold); }
   ::placeholder { color: var(--muted); }
+  .err { display: none; text-align: center; color: var(--err); font-size: 14px; line-height: 1.4; }
+  .go:disabled { opacity: .6; cursor: default; }
   .go { border-radius: 14px; padding: 13px 18px; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; font-weight: 800; }
 
   /* talk: chat feed fills the middle, the call dock sits at the bottom */
   #stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 0 6px; display: flex; flex-direction: column; gap: 12px;
-    mask-image: linear-gradient(transparent, #000 14px); -webkit-mask-image: linear-gradient(transparent, #000 14px); }
+    mask-image: linear-gradient(transparent, #000 14px); -webkit-mask-image: linear-gradient(transparent, #000 14px); scrollbar-width: none; }
+  .feed::-webkit-scrollbar { display: none; }
   #log { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
   #log:empty { display: none; }
   .msg { padding: 9px 14px; border-radius: 18px; max-width: 86%; line-height: 1.5; font-size: 1rem; animation: in .25s ease-out; }
@@ -82,14 +88,17 @@
   #handoff b { display: block; font-family: Catamaran, sans-serif; font-size: 1.4rem; color: var(--gold); margin-top: 2px; letter-spacing: .5px; }
   #handoff .btns { display: flex; gap: 8px; margin-top: 12px; }
   #handoff a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border-radius: 14px; text-decoration: none; font-weight: 800; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; }
-  #handoff a + a { background: #25d366; color: #fff; }
+  #handoff a + a { background: var(--card); border: 1px solid rgba(37,211,102,.5); color: var(--ink); }
+  #handoff a + a svg { color: var(--wa); }
 
   .dock { padding-top: 10px; text-align: center; }
-  .controls { position: relative; display: flex; justify-content: center; align-items: center; height: 124px; }
+  .controls { position: relative; display: flex; justify-content: center; align-items: center; height: 124px; transition: height .3s; }
+  .incall .controls { height: 104px; }
+  .incall .dock { padding-top: 4px; }
   #call { position: relative; z-index: 1; width: 82px; height: 82px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
     background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 6px 16px rgba(0,0,0,.35); transition: transform .15s, background .3s; }
   #call:active { transform: scale(.94); }
-  #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 6px 16px rgba(0,0,0,.35); }
+  #call.live { color: #f6ead6; background: linear-gradient(140deg, #c4583a, var(--end) 55%, #8a3820); box-shadow: 0 0 0 3px var(--gold), 0 6px 16px rgba(0,0,0,.35); }
   #call svg { width: 32px; height: 32px; }
   #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
   .ring { position: absolute; left: 50%; top: 50%; width: 82px; height: 82px; margin: -41px 0 0 -41px; border-radius: 50%; pointer-events: none;
@@ -100,6 +109,7 @@
   #kbd svg { width: 21px; height: 21px; }
   #callLabel { color: var(--muted); font-size: 14px; }
   @media (max-width: 380px) { .mark { display: none; } .top, #who { gap: 6px; } #shop { font-size: .95rem; } .icon { width: 40px; height: 40px; } .pill { padding: 6px 9px; } }  /* small phones: keep the shop name whole */
+  @media (max-width: 420px) { .top.pill-on .mark { display: none; } }  /* the minutes pill needs the room; keep the shop name whole */
   #call:focus-visible, .icon:focus-visible, #kbd:focus-visible, .go:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 </style>
 </head>
@@ -119,8 +129,9 @@
   </section>
 
   <form id="auth">
-    <input id="user" placeholder="பயனர் பெயர்" autocomplete="username" autocapitalize="none">
-    <input id="pw" type="password" placeholder="கடவுச்சொல்" autocomplete="current-password">
+    <input id="user" placeholder="பயனர் பெயர்" aria-label="பயனர் பெயர்" autocomplete="username" autocapitalize="none" required>
+    <input id="pw" type="password" placeholder="கடவுச்சொல்" aria-label="கடவுச்சொல்" autocomplete="current-password" required>
+    <div id="authErr" class="err" role="alert"></div>
     <button id="go" class="go">உள்நுழைக</button>
     <span class="hint">உள்நுழைவு வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்</span>
   </form>
@@ -129,7 +140,7 @@
     <div class="feed">
       <div class="card" id="mine"></div>
       <div id="log"></div>
-      <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச<b id="staff"></b><div class="btns"><a id="dial"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div></div>
+      <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச<b id="staff"></b><div class="btns"><a id="dial"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>அழைக்க</a><a id="wa" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>வாட்ஸ்அப்</a></div></div>
     </div>
     <form id="type"><input id="text" placeholder="இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button class="go">அனுப்பு</button></form>
     <div class="dock">
@@ -137,7 +148,7 @@
         <i class="ring r1"></i><i class="ring r2"></i>
         <button id="call" aria-label="பேசு">
           <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          <svg class="end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <svg class="end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 13.6a2 2 0 0 1-.3-2.4C5 8.4 8.3 7 12 7s7 1.4 9 4.2a2 2 0 0 1-.3 2.4l-1.6 1.6a1.6 1.6 0 0 1-2 .2l-2-1.2a1.6 1.6 0 0 1-.8-1.5v-1.4a11 11 0 0 0-4.6 0v1.4a1.6 1.6 0 0 1-.8 1.5l-2 1.2a1.6 1.6 0 0 1-2-.2z"/></svg>
         </button>
         <button id="kbd" aria-label="தட்டச்சு"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg></button>
       </div>
@@ -222,7 +233,7 @@ async function loadQuota() {
   $('#auth').style.display = q.locked ? 'flex' : 'none';
   $('#stage').style.display = q.locked ? 'none' : 'flex';
   $('#call').style.display = q.locked ? 'none' : '';
-  $('#who').style.display = q.locked ? 'none' : 'flex';
+  $('#who').style.display = q.locked ? 'none' : 'flex'; $('.top').classList.toggle('pill-on', !q.locked);
   $('#logout').style.display = q.username ? '' : 'none';
   $('#left').textContent = `${q.my_minutes_left} நிமி`;
   $('#left').title = `${q.my_minutes_left} நிமிடம், ${q.calls_left} அழைப்புகள் மீதம்`;
@@ -252,8 +263,10 @@ async function loadMine() {
   $('#mine').style.display = html ? 'block' : 'none';
 }
 
+const prettyPhone = (p) => /^\+91\d{10}$/.test(p) ? `+91 ${p.slice(3, 8)} ${p.slice(8)}` : p;  // easier to read aloud
+
 function showHandoff(phone) {
-  $('#staff').textContent = phone;
+  $('#staff').textContent = prettyPhone(phone);
   $('#dial').href = `tel:${phone.replace(/[^\d+]/g, '')}`;
   $('#wa').href = `https://wa.me/${phone.replace(/\D/g, '')}`;
   $('#handoff').style.display = 'block';
@@ -294,7 +307,7 @@ async function start() {
     }
   };
   ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !/^\d+:\d\d$|^இணை/.test(note)) $('#status').textContent = note; };
-  $('#call').classList.add('live'); $('#kbd').style.display = 'grid'; setState('listening', 'இணைக்கிறேன்…');
+  $('#call').classList.add('live'); $('#call').setAttribute('aria-label', 'அழைப்பை முடி'); $('#kbd').style.display = 'grid'; setState('listening', 'இணைக்கிறேன்…');
 }
 
 function stop() {
@@ -304,19 +317,22 @@ function stop() {
   stream?.getTracks().forEach((t) => t.stop()); micCtx?.close(); outCtx?.close();
   sources = []; playAt = 0; outMeter = micMeter = null;
   $('#status').textContent = 'அழைப்பு முடிந்தது';
-  $('#call').classList.remove('live'); $('#kbd').style.display = 'none'; $('#type').style.display = 'none';
+  $('#call').classList.remove('live'); $('#call').setAttribute('aria-label', 'பேசு'); $('#kbd').style.display = 'none'; $('#type').style.display = 'none';
   setState('idle', 'தட்டிப் பேசுங்கள்');
 }
 
 $('#auth').onsubmit = async (e) => {
   e.preventDefault();
-  const body = { username: $('#user').value, password: $('#pw').value };
-  const r = await (await fetch('/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
-  if (r.error) { $('#status').textContent = r.error; return; }
+  const body = { username: $('#user').value, password: $('#pw').value }, go = $('#go'), err = $('#authErr');
+  go.disabled = true; go.textContent = 'உள்நுழைகிறது…'; err.style.display = 'none';
+  const r = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then((x) => x.json()).catch(() => ({ error: 'இணைப்பு இல்லை. மீண்டும் முயலுங்கள்.' }))
+    .finally(() => { go.disabled = false; go.textContent = 'உள்நுழைக'; });
+  if (r.error) { err.textContent = r.error; err.style.display = 'block'; return; }
   localStorage.mayaToken = r.token; $('#pw').value = ''; $('#log').innerHTML = ''; last = null;
   loadQuota();
 };
+$('#auth').oninput = () => { $('#authErr').style.display = 'none'; };
 $('#logout').onclick = () => {  // leave nothing of this person's conversation on screen
   delete localStorage.mayaToken; stop();
   $('#log').innerHTML = ''; last = null; $('#mine').innerHTML = ''; $('#mine').style.display = 'none'; $('#handoff').style.display = 'none';
