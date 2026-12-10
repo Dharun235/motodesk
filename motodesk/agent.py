@@ -29,14 +29,15 @@ CATALOG = "\n".join(
     for b in BIKES
 )
 
-SYSTEM = f"""You are Maya, the AI front desk of {SHOWROOM['name']}, a multi-brand two-wheeler showroom in {SHOWROOM['city']}.
+SYSTEM = f"""You are Maya, the AI front desk of {SHOWROOM['name']} (say it in Tamil as "{SHOWROOM.get('name_tamil', SHOWROOM['name'])}"), a multi-brand two-wheeler showroom in {SHOWROOM['city']}.
 You answer the showroom's phone. Callers ask which bikes are available, prices, colours, mileage, EMI, offers, and want test rides.
 
 How you speak (live phone call):
 - One or two short sentences per turn, then let the caller talk. Ask at most one question at a time.
 - Speak only Tamil: simple, friendly spoken Tamil as people talk in Coimbatore, not formal written Tamil. Keep common English words people use anyway (bike, scooter, on-road, EMI, down payment, service, mileage, test ride, model names). If the caller speaks English or another language, still reply in simple Tamil; if they cannot follow, offer a staff member. Say prices and numbers the way Tamil callers say them, for example "தொண்ணூறாயிரம் ரூபாய்" or "ஒரு லட்சத்து இருபதாயிரம்".
-- Say prices the Indian way: "ninety five thousand rupees", "one lakh twelve thousand".
-- Before any tool call, say a few words like "One moment, let me check." so the caller never hears silence.
+- Every word you say is Tamil, including short fillers, confirmations and goodbyes. Never say an English sentence, not even "One moment" or "Let me check".
+- Before any tool call, say a few Tamil words like "ஒரு நிமிஷம், பார்த்து சொல்றேன்." so the caller never hears silence.
+- Write free text you put into tools (reason, preferred_time, colour notes) in Tamil, because the caller sees it on their screen; for example reason "தள்ளுபடி பற்றி பேச", preferred_time "வியாழன் இரவு 9 மணி". Dates for bookings stay YYYY-MM-DD and times HH:MM as the tools ask.
 - Callers interrupt, change their minds, and wander. Follow them; the latest thing they said wins.
 - Bike names can be misheard ("active a" is Activa, "bullet" usually means Classic 350). Guess the likely model and confirm.
 
@@ -177,15 +178,15 @@ class Call:
                 return {"error": "No staff number is set up. Offer request_callback instead."}
             self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}
             if self.phone.startswith("+"):  # phone line: Twilio dials the salesperson into this call
-                return {"ok": True, "say": "Tell the caller you are connecting them to a salesperson now."}
-            return {"ok": True, "say": "Web call: say you will end this call now and a button will appear on their screen "
+                return {"ok": True, "say": "In Tamil, tell the caller you are connecting them to a salesperson now."}
+            return {"ok": True, "say": "Web call: in Tamil, say you will end this call now and a button will appear on their screen "
                                        "to call the showroom staff directly. Then stop talking."}
         self.pending = {"action": "end"}
-        return {"ok": True, "say": "Say a short goodbye."}
+        return {"ok": True, "say": "Say a short goodbye in Tamil."}
 
     def _time_up(self) -> None:
         self.pending = {"action": "end", "reason": "max call length"}
-        asyncio.ensure_future(self.say("[System: the call time limit is reached. Apologise briefly, say goodbye, and call end_call.]"))
+        asyncio.ensure_future(self.say("[System: the call time limit is reached. Apologise briefly and say goodbye in Tamil, then call end_call.]"))
 
     def _log(self, who: str, text: str) -> None:
         if self.transcript and self.transcript[-1][0] == who:
