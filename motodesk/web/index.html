@@ -31,13 +31,18 @@
   #scene { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 42vh; margin: 4px auto 0; }
   #scene canvas { width: 100% !important; height: 100% !important; display: block; }
   #scene .fallback { position: absolute; inset: 0; display: none; place-items: center; }
-  #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #f7dc9c, var(--gold2)); box-shadow: 0 20px 50px rgba(226,180,92,.35); }
+  #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(226,180,92,.45), transparent 70%); }
 
   #status { text-align: center; font-weight: 600; min-height: 1.6em; margin-top: 2px; }
-  .controls { position: relative; display: flex; justify-content: center; align-items: center; margin: 14px 0 6px; }
+  .controls { position: relative; display: flex; justify-content: center; align-items: center; margin: 30px 0 26px; }
   #call { width: 84px; height: 84px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
     background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 14px 34px rgba(226,180,92,.4); transition: transform .15s, background .3s; }
   #call:active { transform: scale(.94); }
+  #call { position: relative; z-index: 1; }
+  .ring { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; pointer-events: none;
+    border: 3px solid var(--gold); box-shadow: 0 0 18px rgba(226,180,92,.55), inset 0 0 12px rgba(226,180,92,.35); opacity: 0; transition: opacity .3s; will-change: transform; }
+  .live ~ .ring, .controls.on .ring { opacity: 1; }
+  .r2 { border-width: 2px; border-color: rgba(226,180,92,.6); box-shadow: 0 0 24px rgba(226,180,92,.3); }
   #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(0,0,0,.45); }
   #call svg { width: 34px; height: 34px; }
   #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
@@ -93,6 +98,7 @@
 
   <div id="stage">
     <div class="controls">
+      <i class="ring r1"></i><i class="ring r2"></i>
       <button id="call" aria-label="பேசு">
         <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         <svg class="end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -138,6 +144,20 @@ function meter(an) {
   let s = 0; for (const v of buf) s += v * v;
   return Math.min(1, Math.sqrt(s / buf.length) * 6);
 }
+// Maya's voice ring: gold rings around the call button swell with whoever is talking.
+(function ring() {
+  const r1 = $('.r1'), r2 = $('.r2'), box = $('.controls'); let v = 0, t = 0;
+  (function frame() {
+    t += 1 / 60; const live = !!ws;
+    v += ((live ? window.maya.level() : 0) - v) * 0.25;
+    const breathe = live ? 0.04 * Math.sin(t * 2.2) : 0;
+    box.classList.toggle('on', live);
+    r1.style.transform = `scale(${1.12 + breathe + v * 2})`;
+    r2.style.transform = `scale(${1.3 + breathe * 1.5 + v * 3.4})`;
+    r1.style.borderColor = window.maya.state === 'speaking' ? '#f0c860' : 'var(--gold)';
+    requestAnimationFrame(frame);
+  })();
+})();
 function setState(s, label) { window.maya.state = s; if (label) $('#callLabel').textContent = label; }
 
 function say(who, text) {
@@ -290,8 +310,8 @@ loadQuota();
 </script>
 
 <script type="module">
-// 3D: Maya is a soft glossy blob with blinking eyes that wobbles with whoever is talking;
-// a pastel scooter turns slowly on a podium behind her. Falls back to a CSS circle without WebGL.
+// 3D showroom turntable: a scooter turns slowly on a gold-rimmed podium under a spotlight.
+// Falls back to a plain gold glow without WebGL.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -301,33 +321,37 @@ try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } ca
 const phone = matchMedia('(pointer: coarse)').matches;  // cheaper rendering on phones
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 box.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(2.5, 5, 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(phone ? 512 : 1024); sun.shadow.radius = 8;
-Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
-scene.add(sun, new THREE.HemisphereLight(0xfff0d6, 0x3a2718, 1.2));
+scene.environmentIntensity = 0.55;
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+
+const spot = new THREE.SpotLight(0xffe2b0, 60, 12, 0.42, 0.65, 1.6);  // warm showroom spotlight from above
+spot.position.set(0.6, 5.2, 1.6); spot.target.position.set(0, 0.4, 0); spot.castShadow = true;
+spot.shadow.mapSize.setScalar(phone ? 512 : 1024); spot.shadow.radius = 6; spot.shadow.bias = -0.0005;
+const rim = new THREE.DirectionalLight(0xffd59a, 1.2); rim.position.set(-3, 2, -3);  // gold edge light from behind
+scene.add(spot, spot.target, rim, new THREE.HemisphereLight(0xfff0d6, 0x2a1a0e, 0.6));
 
 const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: .4, clearcoat: .6, clearcoatRoughness: .2, ...o });
 const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
 
-// Ground: soft round podium that receives shadows.
-const podium = add(scene, new THREE.CylinderGeometry(1.25, 1.32, 0.12, 64), mat(0x4a3020, { roughness: .55, clearcoat: .6 }), 0.5, -0.06, -0.75);
-add(scene, new THREE.TorusGeometry(1.3, 0.025, 12, 96).rotateX(Math.PI / 2), mat(0xe2b45c, { metalness: 1, roughness: .25 }), 0.5, 0, -0.75);  // gold rim
+// Podium: brown disc with a gold rim and a soft glowing edge.
+const gold = mat(0xe2b45c, { metalness: 1, roughness: .22 });
+const podium = add(scene, new THREE.CylinderGeometry(1.35, 1.42, 0.16, 96), mat(0x3d2716, { roughness: .35, clearcoat: 1 }), 0, -0.08, 0);
 podium.receiveShadow = true;
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: .14 }));
-ground.position.y = -0.12; ground.receiveShadow = true; scene.add(ground);  // soft shadow under Maya too
+add(scene, new THREE.TorusGeometry(1.39, 0.028, 12, 128).rotateX(Math.PI / 2), gold, 0, 0.0, 0);
+add(scene, new THREE.TorusGeometry(1.43, 0.012, 8, 128).rotateX(Math.PI / 2), mat(0xffd27a, { emissive: 0xffb347, emissiveIntensity: 1.4 }), 0, -0.13, 0);
 
 // --- Scooter, built from simple parts in a side-view profile (x forward, y up) ---
 const scooter = new THREE.Group();
-const paint = mat(0xf3e6cf, { roughness: .28, clearcoat: 1 }), chrome = mat(0xe2b45c, { metalness: 1, roughness: .22 });
-const rubber = mat(0x2d2a33, { roughness: .9, clearcoat: 0 }), leather = mat(0x5a3520, { roughness: .6, clearcoat: .3 });
-const extrude = (shape, depth, m) => {
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: .06, bevelSize: .05, bevelSegments: 6, curveSegments: 24 });
+const paint = mat(0xf3e6cf, { roughness: .25, clearcoat: 1 }), chrome = mat(0xe2b45c, { metalness: 1, roughness: .2 });
+const steel = mat(0xc9ccd0, { metalness: 1, roughness: .3 }), rubber = mat(0x1f1c1a, { roughness: .9, clearcoat: 0 });
+const leather = mat(0x5a3520, { roughness: .55, clearcoat: .3 }), black = mat(0x2a2522, { roughness: .5 });
+const extrude = (shape, depth, m, bevel = .05) => {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 6, curveSegments: 28 });
   g.translate(0, 0, -depth / 2); return add(scooter, g, m);
 };
 const body = new THREE.Shape();
@@ -340,74 +364,53 @@ body.lineTo(0.7, 1.16);
 body.bezierCurveTo(0.74, 0.82, 0.8, 0.52, 0.66, 0.36);
 body.lineTo(-0.62, 0.32);
 body.bezierCurveTo(-0.76, 0.32, -0.84, 0.36, -0.86, 0.42);
-extrude(body, 0.3, paint);
+extrude(body, 0.3, paint, .06);
+const floor = new THREE.Shape(); floor.moveTo(-0.1, 0.46); floor.lineTo(0.32, 0.46); floor.lineTo(0.32, 0.49); floor.lineTo(-0.1, 0.49);
+extrude(floor, 0.32, black, .02);  // rubber floor mat
 const seat = new THREE.Shape();
-seat.moveTo(-0.78, 0.8); seat.bezierCurveTo(-0.8, 0.93, -0.6, 0.95, -0.4, 0.93); seat.bezierCurveTo(-0.22, 0.92, -0.16, 0.86, -0.18, 0.8); seat.lineTo(-0.78, 0.8);
+seat.moveTo(-0.78, 0.8); seat.bezierCurveTo(-0.8, 0.94, -0.6, 0.96, -0.4, 0.94); seat.bezierCurveTo(-0.22, 0.93, -0.16, 0.86, -0.18, 0.8); seat.lineTo(-0.78, 0.8);
 extrude(seat, 0.24, leather);
-for (const x of [-0.58, 0.66]) {  // wheels: tyre + hub
-  const tyre = add(scooter, new THREE.TorusGeometry(0.2, 0.075, 18, 48), rubber, x, 0.27, 0);
-  add(tyre, new THREE.CylinderGeometry(0.14, 0.14, 0.09, 32).rotateX(Math.PI / 2), chrome);
+for (const x of [-0.58, 0.66]) {  // wheels: tyre, gold rim, five spokes, hub
+  const w = new THREE.Group(); w.position.set(x, 0.27, 0); scooter.add(w);
+  add(w, new THREE.TorusGeometry(0.2, 0.075, 20, 56), rubber);
+  add(w, new THREE.TorusGeometry(0.135, 0.018, 10, 40), chrome);
+  for (let i = 0; i < 5; i++) {
+    const arm = new THREE.Group(); arm.rotation.z = (i / 5) * Math.PI * 2; w.add(arm);
+    add(arm, new THREE.BoxGeometry(0.022, 0.12, 0.03), chrome, 0, 0.07, 0);
+  }
+  add(w, new THREE.CylinderGeometry(0.035, 0.035, 0.1, 20).rotateX(Math.PI / 2), steel);
 }
-add(scooter, new THREE.TorusGeometry(0.27, 0.05, 10, 30, Math.PI * .9).rotateZ(Math.PI * .05), paint, 0.66, 0.27, 0);  // front mudguard
-const fork = add(scooter, new THREE.CylinderGeometry(0.035, 0.035, 0.95, 12), chrome, 0.66, 0.74, 0); fork.rotation.z = 0.06;
-add(scooter, new THREE.CylinderGeometry(0.03, 0.03, 0.74, 12).rotateX(Math.PI / 2), chrome, 0.62, 1.34, 0);  // handlebar
-add(scooter, new THREE.SphereGeometry(0.13, 24, 16).scale(1, .7, 1.2), paint, 0.64, 1.28, 0);  // headset cover
-add(scooter, new THREE.SphereGeometry(0.075, 24, 16), mat(0xfff7d6, { emissive: 0xfff1b0, emissiveIntensity: .9 }), 0.76, 1.27, 0);  // headlight
-add(scooter, new THREE.BoxGeometry(0.05, 0.06, 0.16), mat(0xff6b6b, { emissive: 0xff4d4d, emissiveIntensity: .6 }), -0.92, 0.6, 0);  // tail light
+add(scooter, new THREE.TorusGeometry(0.27, 0.05, 12, 32, Math.PI * .9).rotateZ(Math.PI * .05), paint, 0.66, 0.27, 0);  // front mudguard
+const fork = add(scooter, new THREE.CylinderGeometry(0.035, 0.035, 0.95, 12), steel, 0.66, 0.74, 0.06); fork.rotation.z = 0.06;
+add(scooter, new THREE.CylinderGeometry(0.03, 0.03, 0.74, 16).rotateX(Math.PI / 2), steel, 0.62, 1.34, 0);  // handlebar
+for (const z of [-0.36, 0.36]) add(scooter, new THREE.CylinderGeometry(0.038, 0.038, 0.12, 16).rotateX(Math.PI / 2), black, 0.62, 1.34, z);  // grips
+add(scooter, new THREE.SphereGeometry(0.14, 32, 20).scale(1, .7, 1.2), paint, 0.64, 1.28, 0);  // headset cover
+add(scooter, new THREE.CylinderGeometry(0.08, 0.08, 0.04, 32).rotateZ(Math.PI / 2), chrome, 0.78, 1.27, 0);  // headlight bezel
+add(scooter, new THREE.SphereGeometry(0.07, 24, 16, 0, Math.PI).rotateY(Math.PI / 2), mat(0xfff7d6, { emissive: 0xfff1b0, emissiveIntensity: 1.2 }), 0.8, 1.27, 0);
+add(scooter, new THREE.BoxGeometry(0.05, 0.07, 0.18), mat(0xff5a4a, { emissive: 0xff3b2f, emissiveIntensity: .8 }), -0.93, 0.6, 0);  // tail light
+add(scooter, new THREE.TorusGeometry(0.16, 0.014, 8, 24, Math.PI).rotateY(Math.PI / 2), chrome, -0.72, 0.93, 0).rotation.x = Math.PI / 2;  // grab rail
+const pipe = add(scooter, new THREE.CylinderGeometry(0.05, 0.06, 0.42, 20).rotateZ(Math.PI / 2), steel, -0.52, 0.38, -0.2);  // exhaust
 for (const z of [-0.26, 0.26]) {
-  add(scooter, new THREE.CylinderGeometry(0.01, 0.01, 0.22, 8), chrome, 0.6, 1.46, z);
+  add(scooter, new THREE.CylinderGeometry(0.01, 0.01, 0.22, 8), steel, 0.6, 1.46, z);
   add(scooter, new THREE.SphereGeometry(0.05, 16, 12).scale(1, .7, 1.3), chrome, 0.6, 1.58, z);  // mirrors
 }
-scooter.scale.setScalar(0.98); scooter.position.set(0.55, 0, -0.75); scene.add(scooter);
-
-// --- Maya ---
-const COLORS = { idle: new THREE.Color(0xd9a441), listening: new THREE.Color(0xf0c860), speaking: new THREE.Color(0xd9824e) };
-const maya = new THREE.Group();
-const blobGeo = new THREE.SphereGeometry(0.46, phone ? 56 : 96, phone ? 40 : 64), base = blobGeo.attributes.position.array.slice();
-const blobMat = mat(COLORS.idle.clone(), { metalness: .7, roughness: .25, clearcoat: 1, clearcoatRoughness: .15 });
-const blob = add(maya, blobGeo, blobMat);
-const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a1708, roughness: .3 });
-const eyes = [-0.14, 0.14].map((x) => { const e = add(maya, new THREE.SphereGeometry(0.05, 24, 16).scale(.8, 1.15, .6), eyeMat, x, 0.08, 0.43); return e; });
-const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
-eyes.forEach((e) => add(e, new THREE.SphereGeometry(0.016, 12, 8), shine, 0.016, 0.022, 0.035));
-const mouth = add(maya, new THREE.TorusGeometry(0.06, 0.016, 10, 24, Math.PI).rotateZ(Math.PI), eyeMat, 0, -0.05, 0.44);
-const cheeks = [-0.25, 0.25].map((x) => add(maya, new THREE.SphereGeometry(0.05, 16, 12).scale(1, .6, .3), new THREE.MeshBasicMaterial({ color: 0xff9a7a, transparent: true, opacity: .55 }), x, -0.02, 0.38));
-maya.position.set(-0.85, 0.9, 0.75); scene.add(maya);
+scooter.scale.setScalar(0.9); scooter.position.set(0.04, 0, 0);
+const spin = new THREE.Group(); spin.add(scooter); scene.add(spin);
 
 function resize() {
   const w = box.clientWidth, h = box.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  const far = w / h < 1.2 ? 6.4 : w < 420 ? 5.6 : 5;  // narrow screens: step back so both fit
-  camera.position.set(-0.1, 1.5, far); camera.lookAt(-0.1, 0.72, -0.1); camera.updateProjectionMatrix();
+  const far = w / h < 1.2 ? 6.2 : 5;  // narrow screens: step back so the whole turn fits
+  camera.position.set(0, 1.7, far); camera.lookAt(0, 0.58, 0); camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(box); resize();
 
-const clock = new THREE.Clock(), v = new THREE.Vector3();
-let level = 0, nextBlink = 2;
+const clock = new THREE.Clock();
+let angle = 0.6;
 renderer.setAnimationLoop(() => {
-  const t = clock.getElapsedTime(), state = window.maya?.state || 'idle';
-  level += ((window.maya?.level() || 0) - level) * 0.25;
-  scooter.rotation.y = Math.sin(t * 0.35) * 0.6 - 0.35;
-
-  // Blob wobble: gentle breathing, stronger with voice.
-  const amp = 0.018 + level * 0.09, p = blobGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    v.fromArray(base, i * 3);
-    const n = Math.sin(v.x * 7 + t * 2.1) * Math.sin(v.y * 6 + t * 1.7) * Math.sin(v.z * 5 + t * 2.4);
-    v.multiplyScalar(1 + n * amp * 2); p.setXYZ(i, v.x, v.y, v.z);
-  }
-  p.needsUpdate = true; blobGeo.computeVertexNormals();
-  blobMat.color.lerp(COLORS[state] || COLORS.idle, 0.06);
-  maya.position.y = 0.9 + Math.sin(t * 1.6) * 0.04;
-  maya.rotation.y = Math.sin(t * 0.7) * 0.18; maya.rotation.z = Math.sin(t * 0.9) * 0.04;
-  maya.scale.setScalar(1 + level * 0.08);
-
-  // Face: blink every few seconds, mouth opens with her voice, smile otherwise.
-  const blink = t > nextBlink ? Math.max(0.1, Math.abs(Math.cos((t - nextBlink) * 14))) : 1;
-  if (t > nextBlink + 0.22) nextBlink = t + 2 + Math.random() * 3;
-  eyes.forEach((e) => (e.scale.y = blink));
-  mouth.scale.set(1 + (state === 'speaking' ? level * 0.6 : 0), state === 'speaking' ? 1 + level * 3 : 1, 1);
-  cheeks.forEach((c) => (c.material.opacity = state === 'speaking' ? .75 : .5));
+  const dt = Math.min(clock.getDelta(), 0.05);
+  angle += dt * (window.maya?.state === 'speaking' ? 0.5 : 0.28);  // a touch faster while Maya talks
+  spin.rotation.y = angle;
   renderer.render(scene, camera);
 });
 </script>
