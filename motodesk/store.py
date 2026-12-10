@@ -27,8 +27,10 @@ CREATE TABLE IF NOT EXISTS callbacks (
 CREATE TABLE IF NOT EXISTS waitlist (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, contact TEXT,
   bike_id TEXT, colour TEXT);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, username TEXT UNIQUE, salt TEXT, pw_hash TEXT);
 """)
-TABLES = ["calls", "test_rides", "callbacks", "waitlist"]
+TABLES = ["calls", "test_rides", "callbacks", "waitlist", "users"]
 
 
 def sync(table: str) -> None:

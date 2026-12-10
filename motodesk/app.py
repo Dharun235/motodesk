@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 from twilio.request_validator import RequestValidator  # noqa: E402
 
-from motodesk import audio, sheets  # noqa: E402
+from motodesk import accounts, audio, sheets  # noqa: E402
 from motodesk.agent import MAX_CALL_SECONDS, Call  # noqa: E402
 from motodesk.store import SHOWROOM, rows  # noqa: E402
 
@@ -39,7 +39,7 @@ RESET_TZ = ZoneInfo("America/Los_Angeles")  # Gemini free-tier limits reset at m
 calls_today: Counter = Counter()  # (quota day, person) -> calls started
 seconds_used: Counter = Counter()  # quota day -> seconds of talk, whole site
 person_seconds: Counter = Counter()  # (quota day, person) -> seconds of talk
-login_failures: Counter = Counter()  # (quota day, ip) -> wrong passwords, to stop guessing
+login_failures: Counter = Counter()  # (quota day, ip) -> failed sign-ins, to stop guessing
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
@@ -51,27 +51,45 @@ def health() -> dict:
     return {"ok": True, "sheets": sheets.book() is not None}
 
 
-def access_password() -> str:
-    """Shared password for the talk page; empty means open to anyone."""
+def invite_code() -> str:
+    """ACCESS_PASSWORD doubles as the family invite code. When it is set, calls need an account; empty = open page."""
     return os.environ.get("ACCESS_PASSWORD", "")
 
 
-def password_ok(given: str, ip: str) -> bool:
-    """Constant-time check, with at most 20 wrong guesses per IP per day."""
-    key = (quota_day(), ip)
+def bearer(request: Request) -> str | None:
+    """The logged-in username from an `Authorization: Bearer <token>` header, if any."""
+    auth = request.headers.get("authorization", "")
+    return accounts.user(auth[7:]) if auth.startswith("Bearer ") else None
+
+
+def _attempt(request: Request, ok: bool) -> bool:
+    """Count failed sign-ins per IP per day (max 20) so passwords and the invite code can't be guessed."""
+    key = (quota_day(), client_ip(request))
     if login_failures[key] >= 20:
         return False
-    if secrets.compare_digest(given.encode(), access_password().encode()):
-        return True
-    login_failures[key] += 1
-    return False
+    login_failures[key] += not ok
+    return ok
+
+
+@app.post("/signup")
+async def signup(request: Request) -> dict:
+    """New account: needs the family invite code. Returns a login token or an error."""
+    body = await request.json()
+    if not _attempt(request, secrets.compare_digest(str(body.get("invite", "")).encode(), invite_code().encode())):
+        return {"error": "Wrong invite code."}
+    if error := accounts.signup(str(body.get("username", "")), str(body.get("password", ""))):
+        return {"error": error}
+    return {"token": accounts.token(body["username"]), "username": accounts.clean(body["username"])}
 
 
 @app.post("/login")
 async def login(request: Request) -> dict:
-    """Lets the page check a password before asking for the microphone."""
+    """Username + password -> login token, from any device."""
     body = await request.json()
-    return {"ok": not access_password() or password_ok(str(body.get("password", "")), client_ip(request))}
+    name, password = str(body.get("username", "")), str(body.get("password", ""))
+    if not _attempt(request, accounts.check(name, password)):
+        return {"error": "Wrong username or password."}
+    return {"token": accounts.token(name), "username": accounts.clean(name)}
 
 
 @app.get("/")
@@ -85,17 +103,17 @@ async def talk(ws: WebSocket) -> None:
     """Browser call: binary frames are 16 kHz PCM in / 24 kHz PCM out; text frames are JSON events."""
     global live_calls
     await ws.accept()
-    visitor = ws.query_params.get("id", "")[:40]
-    who = person(visitor, ws)
-    if access_password():  # the page sends the password as its first message, never in the URL (URLs get logged)
+    visitor, username = ws.query_params.get("id", "")[:40], None
+    if invite_code():  # the page sends its login token as the first message, never in the URL (URLs get logged)
         try:
-            first = json.loads(await asyncio.wait_for(ws.receive_text(), 10))
+            username = accounts.user(str(json.loads(await asyncio.wait_for(ws.receive_text(), 10)).get("token", "")))
         except Exception:
-            first = {}
-        if not password_ok(str(first.get("password", "")), client_ip(ws)):
-            await ws.send_json({"type": "busy", "data": "Wrong password."})
+            pass
+        if not username:
+            await ws.send_json({"type": "busy", "data": "Please log in again."})
             await ws.close()
             return
+    who = person(visitor, ws, username)
     if busy := admit(who):
         await ws.send_json({"type": "busy", "data": busy})
         await ws.close()
@@ -115,7 +133,8 @@ async def talk(ws: WebSocket) -> None:
             done.set()
 
     try:
-        async with Call(f"web:{visitor}" if visitor else "web", emit, max_seconds=limit) as call:
+        caller = f"user:{username}" if username else f"web:{visitor}" if visitor else "web"  # memory and bookings key
+        async with Call(caller, emit, max_seconds=limit) as call:
             await call.say(HELLO)
             reader = asyncio.create_task(_browser_reader(ws, call))
             await asyncio.wait([reader, asyncio.create_task(done.wait())], return_when=asyncio.FIRST_COMPLETED)
@@ -135,9 +154,9 @@ def client_ip(conn: Request | WebSocket) -> str:
     return h.get("cf-connecting-ip") or h.get("x-forwarded-for", "").split(",")[0].strip() or (conn.client.host if conn.client else "")
 
 
-def person(visitor: str, conn: Request | WebSocket) -> str:
-    """Who is calling, for limits: the id this browser keeps (so family members on one WiFi count separately), else the IP."""
-    return f"id:{visitor}" if visitor else f"ip:{client_ip(conn)}"
+def person(visitor: str, conn: Request | WebSocket, username: str | None = None) -> str:
+    """Who is calling, for limits: the account, else the id this browser keeps (family on one WiFi count apart), else the IP."""
+    return f"user:{username}" if username else f"id:{visitor}" if visitor else f"ip:{client_ip(conn)}"
 
 
 def person_seconds_left(who: str) -> int:
@@ -171,9 +190,10 @@ def admit(who: str) -> str | None:
 def quota(request: Request) -> dict:
     """What the page shows: this person's minutes and calls left, the site's share left, and when all of it resets."""
     reset = datetime.combine(quota_day() + timedelta(days=1), time(), RESET_TZ)
-    who, left = person(request.query_params.get("id", "")[:40], request), seconds_left()
+    username = bearer(request)
+    who, left = person(request.query_params.get("id", "")[:40], request, username), seconds_left()
     mine = min(person_seconds_left(who), left)  # the site budget can run out before a person's own
-    return {"locked": bool(access_password()), "percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
+    return {"locked": bool(invite_code()) and not username, "username": username, "percent_left": round(100 * left / (DAILY_MINUTES * 60)), "minutes_left": left // 60,
             "my_minutes_left": mine // 60, "my_minutes_total": PERSON_MINUTES,
             "my_percent_left": round(100 * mine / (PERSON_MINUTES * 60)),
             "calls_left": max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)]),

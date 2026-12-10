@@ -47,7 +47,7 @@ def _tab(name: str):
 def load(table: str) -> list[dict]:
     """All rows of a tab as dicts (empty if the tab is new)."""
     with _lock:
-        return _tab(table).get_all_records()
+        return _tab(table).get_all_records(numericise_ignore=["all"])  # keep hashes and phone numbers as text
 
 
 def save(table: str, columns: list[str], data: list[tuple]) -> None:

@@ -15,7 +15,7 @@ class FakeTab:
     def update(self, values, value_input_option):
         self.values = values
 
-    def get_all_records(self):
+    def get_all_records(self, numericise_ignore=()):
         head, *body = self.values or [[]]
         return [dict(zip(head, r, strict=True)) for r in body]
 

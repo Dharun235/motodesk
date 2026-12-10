@@ -72,14 +72,19 @@ def test_quota_reports_budget_and_calls_left(monkeypatch):
     assert "used up" in app_module.admit("ip:9.9.9.9")
 
 
-def test_access_password_gates_calls(monkeypatch):
-    monkeypatch.setenv("ACCESS_PASSWORD", "bike123")
+def test_accounts_gate_calls(monkeypatch):
+    monkeypatch.setenv("ACCESS_PASSWORD", "family-invite")
     assert client.get("/quota").json()["locked"] is True
-    assert client.post("/login", json={"password": "nope"}).json() == {"ok": False}
-    assert client.post("/login", json={"password": "bike123"}).json() == {"ok": True}
+    assert client.post("/signup", json={"username": "amma", "password": "secret1", "invite": "nope"}).json()["error"]
+    made = client.post("/signup", json={"username": "Amma", "password": "secret1", "invite": "family-invite"}).json()
+    assert made["username"] == "amma" and made["token"]
+    assert client.post("/login", json={"username": "amma", "password": "wrong1"}).json()["error"]
+    tok = client.post("/login", json={"username": "amma", "password": "secret1"}).json()["token"]
+    q = client.get("/quota", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert q["locked"] is False and q["username"] == "amma"
     with client.websocket_connect("/talk?id=x") as ws:
-        ws.send_text('{"password": "wrong"}')
-        assert ws.receive_json() == {"type": "busy", "data": "Wrong password."}
+        ws.send_text('{"token": "forged.1.abc"}')
+        assert ws.receive_json() == {"type": "busy", "data": "Please log in again."}
 
 
 def test_leads_requires_password():

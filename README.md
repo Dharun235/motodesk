@@ -43,7 +43,7 @@ flowchart LR
 - **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
 - **Guard rails:**
-  - Optional shared password for the talk page (`ACCESS_PASSWORD`). It is checked over the socket, never put in a URL, and wrong guesses are capped per IP.
+  - Optional accounts: with `ACCESS_PASSWORD` set as a family invite code, people sign up once (username, password, invite code) and log in from any device. Passwords are salted scrypt hashes; logins are signed tokens (`SESSION_SECRET`) sent over the socket, never in a URL; failed sign-ins are capped per IP. Memory, bookings and limits follow the account.
   - Bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`); only the caller who booked can change one.
   - Limits that keep usage inside free quotas, all shown on the page: per call (`MAX_CALL_SECONDS`), per person per day (`PERSON_MINUTES`, `CALLS_PER_DAY`; a person is one browser), site-wide per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`).
   - Twilio signature checks, no full phone numbers in logs, dashboard behind a password.
@@ -57,6 +57,7 @@ flowchart LR
 | `motodesk/tools.py` | Search, recommend, details, EMI, exchange, test rides, waitlist, callbacks, SMS |
 | `motodesk/eval.py` | Scripted calls against the real model |
 | `motodesk/store.py` | Showroom JSON + SQLite (calls, test rides, callbacks, waitlist) |
+| `motodesk/accounts.py` | Sign-up, password hashing, signed login tokens |
 | `motodesk/sheets.py` | Mirrors those tables to Google Sheets and restores them at startup |
 | `motodesk/web/index.html` | The Talk to Maya page |
 | `data/` | `showroom.json` (sample stock and prices), `knowledge.md` (researched domain facts) |

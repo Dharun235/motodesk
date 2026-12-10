@@ -21,6 +21,8 @@ services:
         sync: false
       - key: ACCESS_PASSWORD
         sync: false
+      - key: SESSION_SECRET
+        generateValue: true
       - key: CALLS_PER_DAY
         value: "20"
       - key: MAX_CONCURRENT_CALLS

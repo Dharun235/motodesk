@@ -17,8 +17,11 @@
   .caller { background: #0a7d32; color: #fff; align-self: flex-end; }
   form { margin-top: 16px; display: none; gap: 8px; }
   form input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
-  #lock { display: none; gap: 8px; margin-bottom: 16px; }
-  #lock input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
+  #auth { display: none; flex-direction: column; gap: 8px; margin-bottom: 16px; max-width: 360px; }
+  #auth input { padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
+  #auth button { padding: 10px; border: 0; border-radius: 8px; background: #0a7d32; color: #fff; font-size: 1rem; }
+  #auth a, #who a { color: #0a7d32; cursor: pointer; }
+  #who { display: none; margin-bottom: 12px; color: #555; }
   #quota { margin-top: 16px; font-size: .9rem; color: #555; }
   #quota .bar { height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
   #quota .bar span { display: block; height: 100%; width: 0; background: #0a7d32; transition: width .4s; }
@@ -29,7 +32,14 @@
 <body>
 <h1>Talk to Maya</h1>
 <p class="sub">AI front desk of the showroom. Ask about bikes, prices, EMI, exchange, or book a test ride.</p>
-<form id="lock"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><button>Unlock</button></form>
+<form id="auth">
+  <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <input id="invite" type="password" placeholder="Family invite code" autocomplete="off" hidden>
+  <button id="go">Log in</button>
+  <span>No account? <a id="mode">Create one</a></span>
+</form>
+<div id="who">Logged in as <b id="me"></b> · <a id="logout">Log out</a></div>
 <button id="call">Start call</button><span id="status"></span>
 <div id="quota"><div class="bar"><span></span></div><p></p></div>
 <form id="type"><input id="text" placeholder="Or type a message" autocomplete="off"><button>Send</button></form>
@@ -71,10 +81,13 @@ function play(buf) {
 }
 
 async function loadQuota() {
-  const q = await (await fetch(`/quota?id=${id}`)).json();
-  const locked = q.locked && !localStorage.mayaPw;
-  $('#lock').style.display = locked ? 'flex' : 'none';
-  $('#call').style.display = locked ? 'none' : '';
+  const headers = localStorage.mayaToken ? { Authorization: `Bearer ${localStorage.mayaToken}` } : {};
+  const q = await (await fetch(`/quota?id=${id}`, { headers })).json();
+  if (q.locked) delete localStorage.mayaToken;  // missing or expired login
+  $('#auth').style.display = q.locked ? 'flex' : 'none';
+  $('#call').style.display = q.locked ? 'none' : '';
+  $('#who').style.display = q.username ? 'block' : 'none';
+  $('#me').textContent = q.username || '';
   const reset = new Date(q.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   $('#quota .bar span').style.width = `${q.my_percent_left}%`;
   $('#quota').classList.toggle('low', q.my_percent_left < 20);
@@ -103,7 +116,7 @@ async function start() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/talk?id=${id}`);
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
-    if (localStorage.mayaPw) ws.send(JSON.stringify({ password: localStorage.mayaPw }));  // first message, never in the URL
+    if (localStorage.mayaToken) ws.send(JSON.stringify({ token: localStorage.mayaToken }));  // first message, never in the URL
     $('#status').textContent = 'Connected'; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data); };
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data);
@@ -113,7 +126,7 @@ async function start() {
     else if (m.type === 'clear') stopPlayback();
     else if (m.type === 'busy') {
       $('#status').textContent = m.data;
-      if (m.data === 'Wrong password.') { delete localStorage.mayaPw; loadQuota(); }
+      if (m.data === 'Please log in again.') { delete localStorage.mayaToken; loadQuota(); }
     }
     else if (m.type === 'limit') startCountdown(m.data);
     else if (m.type === 'end') setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
@@ -131,13 +144,24 @@ function stop() {
   $('#status').textContent = 'Call ended'; $('#call').textContent = 'Start call'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
 }
 
-$('#lock').onsubmit = async (e) => {
-  e.preventDefault();
-  const password = $('#pw').value;
-  const r = await (await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).json();
-  if (!r.ok) { $('#status').textContent = 'Wrong password.'; return; }
-  localStorage.mayaPw = password; $('#pw').value = ''; $('#status').textContent = ''; loadQuota();
+let signingUp = false;
+$('#mode').onclick = () => {
+  signingUp = !signingUp;
+  $('#invite').hidden = !signingUp;
+  $('#go').textContent = signingUp ? 'Create account' : 'Log in';
+  $('#mode').textContent = signingUp ? 'Log in instead' : 'Create one';
+  $('#pw').autocomplete = signingUp ? 'new-password' : 'current-password';
 };
+$('#auth').onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { username: $('#user').value, password: $('#pw').value, invite: $('#invite').value };
+  const r = await (await fetch(signingUp ? '/signup' : '/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  if (r.error) { $('#status').textContent = r.error; return; }
+  localStorage.mayaToken = r.token; $('#pw').value = ''; $('#invite').value = ''; $('#status').textContent = '';
+  loadQuota();
+};
+$('#logout').onclick = () => { delete localStorage.mayaToken; stop(); loadQuota(); };
 loadQuota();
 $('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.message)));
 $('#type').onsubmit = (e) => {

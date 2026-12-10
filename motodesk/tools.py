@@ -322,7 +322,12 @@ async def run(name: str, args: dict, phone: str) -> dict | list:
 def caller_context(phone: str) -> str:
     """What Maya knows about this caller before they speak."""
     history = caller_history(phone)
-    channel = "Phone call; you have their number." if phone.startswith("+") else "Web call; you do not have their number."
+    if phone.startswith("+"):
+        channel = "Phone call; you have their number."
+    elif phone.startswith("user:"):
+        channel = f"Web call from logged-in user '{phone[5:]}' (a username, maybe not their real name); you do not have their number."
+    else:
+        channel = "Web call; you do not have their number."
     if not history:
         return f"{channel} New caller."
     return (f"{channel} Returning caller. What we remember (newest first): " + json.dumps(history, ensure_ascii=False)
