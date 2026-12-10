@@ -18,7 +18,7 @@
   body { margin: 0; font-family: 'Noto Sans Tamil', system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent;
     background: radial-gradient(90% 60% at 80% 0%, #5a3b22 0%, transparent 60%), radial-gradient(80% 60% at 0% 100%, #3d2716 0%, transparent 60%), #1e140c; }
   button { font: inherit; cursor: pointer; border: 0; }
-  .app { max-width: 520px; min-height: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; }
+  .app { max-width: 520px; min-height: 100%; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
 
   .top { display: flex; align-items: center; justify-content: space-between; }
   .shop { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
@@ -28,20 +28,20 @@
   #who { display: none; align-items: center; gap: 8px; }
   #logout { background: none; color: var(--muted); font-size: .82rem; text-decoration: underline; }
 
-  #scene { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 52vh; margin: 4px auto 0; }
+  #scene { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 42vh; margin: 4px auto 0; }
   #scene canvas { width: 100% !important; height: 100% !important; display: block; }
   #scene .fallback { position: absolute; inset: 0; display: none; place-items: center; }
   #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #f7dc9c, var(--gold2)); box-shadow: 0 20px 50px rgba(226,180,92,.35); }
 
   #status { text-align: center; font-weight: 600; min-height: 1.6em; margin-top: 2px; }
-  .controls { display: flex; justify-content: center; align-items: center; gap: 18px; margin: 14px 0 6px; }
+  .controls { position: relative; display: flex; justify-content: center; align-items: center; margin: 14px 0 6px; }
   #call { width: 84px; height: 84px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
     background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 14px 34px rgba(226,180,92,.4); transition: transform .15s, background .3s; }
   #call:active { transform: scale(.94); }
   #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(0,0,0,.45); }
   #call svg { width: 34px; height: 34px; }
   #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
-  #kbd { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
+  #kbd { position: absolute; left: calc(50% + 62px); width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
   #kbd svg { width: 22px; height: 22px; }
   #callLabel { text-align: center; color: var(--muted); font-size: .9rem; }
 
@@ -298,7 +298,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const box = document.getElementById('scene');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { box.querySelector('.fallback').style.display = 'grid'; throw 'no webgl'; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const phone = matchMedia('(pointer: coarse)').matches;  // cheaper rendering on phones
+renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 box.prepend(renderer.domElement);
@@ -307,7 +308,7 @@ const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(2.5, 5, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 8;
+sun.position.set(2.5, 5, 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(phone ? 512 : 1024); sun.shadow.radius = 8;
 Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
 scene.add(sun, new THREE.HemisphereLight(0xfff0d6, 0x3a2718, 1.2));
 
@@ -362,7 +363,7 @@ scooter.scale.setScalar(0.98); scooter.position.set(0.55, 0, -0.75); scene.add(s
 // --- Maya ---
 const COLORS = { idle: new THREE.Color(0xd9a441), listening: new THREE.Color(0xf0c860), speaking: new THREE.Color(0xd9824e) };
 const maya = new THREE.Group();
-const blobGeo = new THREE.SphereGeometry(0.46, 96, 64), base = blobGeo.attributes.position.array.slice();
+const blobGeo = new THREE.SphereGeometry(0.46, phone ? 56 : 96, phone ? 40 : 64), base = blobGeo.attributes.position.array.slice();
 const blobMat = mat(COLORS.idle.clone(), { metalness: .7, roughness: .25, clearcoat: 1, clearcoatRoughness: .15 });
 const blob = add(maya, blobGeo, blobMat);
 const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a1708, roughness: .3 });
@@ -376,8 +377,8 @@ maya.position.set(-0.85, 0.9, 0.75); scene.add(maya);
 function resize() {
   const w = box.clientWidth, h = box.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  const far = w / h < 1.2 ? 6.4 : 5;  // phones: step back so both fit
-  camera.position.set(-0.1, 1.5, far); camera.lookAt(-0.1, 0.62, -0.1); camera.updateProjectionMatrix();
+  const far = w / h < 1.2 ? 6.4 : w < 420 ? 5.6 : 5;  // narrow screens: step back so both fit
+  camera.position.set(-0.1, 1.5, far); camera.lookAt(-0.1, 0.72, -0.1); camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(box); resize();
 
