@@ -94,13 +94,13 @@ def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
     assert "error" in results[0][0] and "error" in results[1][0]
 
 
-def test_web_transfer_hands_staff_number_to_page(monkeypatch):
+def test_web_transfer_shows_staff_number_and_keeps_talking(monkeypatch):
     monkeypatch.setenv("STAFF_PHONE", "+919800000000")
     script = [[tool_call("transfer_to_staff", reason="discount"), content(turn_complete=True)],
               [content(output_transcription=NS(text="A button will appear.")), content(turn_complete=True)]]
     events, sent = run_call(monkeypatch, script, lambda call: call.say("hi"), phone="user:amma")
-    assert "Web call" in [r for kind, r in sent if kind == "tool"][0][0]["say"]
-    assert events[-1] == ("end", {"action": "transfer", "reason": "discount", "phone": "+919800000000"})
+    assert "Do not end the call" in [r for kind, r in sent if kind == "tool"][0][0]["say"]
+    assert ("handoff", {"phone": "+919800000000"}) in events and not any(k == "end" for k, _ in events)
 
 
 def test_interruption_clears_playback(monkeypatch):

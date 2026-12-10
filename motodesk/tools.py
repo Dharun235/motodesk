@@ -78,7 +78,7 @@ SCHEMAS = [
          "preferred_time": {"type": "string", "description": "e.g. today evening, tomorrow 11 AM"}}, ["name", "reason"])},
     {"name": "send_sms", "description": "Text the caller a short summary (bike, price, booking, address). Offer it; send only if they agree.",
      "parameters": _obj({"text": {"type": "string", "description": "Under 300 characters, plain text"}}, ["text"])},
-    {"name": "transfer_to_staff", "description": "Hand the caller to a salesperson now. Phone call: connects them. Web call: ends the call and shows a button to phone the staff. If it fails, use request_callback.",
+    {"name": "transfer_to_staff", "description": "Hand the caller to a salesperson now. Phone call: connects them. Web call: shows the staff number on their screen with Call and WhatsApp buttons (the call continues). If it fails, use request_callback.",
      "parameters": _obj({"reason": {"type": "string"}}, ["reason"])},
     {"name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
      "parameters": _obj({}, [])},

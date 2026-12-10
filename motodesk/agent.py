@@ -2,7 +2,7 @@
 
 Transport-agnostic: the server feeds caller audio (or text, in text mode) in, and gets events out through
 `emit(kind, data)`: "audio" (24 kHz PCM16), "clear" (caller barged in), "said"/"heard" (transcripts),
-"turn" (Maya finished a turn), "end" (hang up or transfer, data says which).
+"turn" (Maya finished a turn), "handoff" (web: show the staff number), "end" (hang up or transfer, data says which).
 """
 
 import asyncio
@@ -21,7 +21,8 @@ from motodesk.store import BIKES, SHOWROOM
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
 PAUSE_MS = int(os.environ.get("PAUSE_MS", "1300"))  # silence before Maya treats the caller's turn as finished
-LANGUAGE = os.environ.get("LANGUAGE", "ta-IN")  # Tamil only; Gemini Live also supports en-IN, hi-IN
+LANGUAGE = os.environ.get("LANGUAGE", "ta-IN")
+HEARD_LANGUAGES = os.environ.get("HEARD_LANGUAGES", "ta-IN,en-IN").split(",")  # what callers speak, for the transcript  # Tamil only; Gemini Live also supports en-IN, hi-IN
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
 
@@ -51,7 +52,7 @@ What you know and do:
 - If a bike or colour is out of stock, offer notify_when_in_stock.
 - Steer gently toward a test ride. Read back name, bike, date, and time and get a clear yes before book_test_ride (set caller_confirmed only then). Resolve "tomorrow" or "Saturday" from today's date. Use my_test_rides, change_test_ride, or cancel_test_ride when they want to check or change one, and confirm the same way.
 - After a booking or a price discussion on a phone call, offer to text the details; call send_sms only if they agree.
-- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer. On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
+- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer. On a web call you cannot connect calls: never say you are connecting them; say you will show the staff number (transfer_to_staff does that). On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
 - When the caller is done, say a warm goodbye and call end_call.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
 
@@ -86,7 +87,7 @@ def live_config(phone: str) -> types.LiveConnectConfig:
         system_instruction=f"{SYSTEM}\n\n{context}",
         tools=TOOLS,
         speech_config=speech,
-        input_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=HEARD_LANGUAGES),  # else Tamil can come out as Malayalam
         realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
             end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # people pause mid-sentence to think
             silence_duration_ms=PAUSE_MS)),
@@ -181,11 +182,13 @@ class Call:
         if name == "transfer_to_staff":
             if not (staff := os.environ.get("STAFF_PHONE")):
                 return {"error": "No staff number is set up. Offer request_callback instead."}
-            self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}
             if self.phone.startswith("+"):  # phone line: Twilio dials the salesperson into this call
+                self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}
                 return {"ok": True, "say": "In Tamil, tell the caller you are connecting them to a salesperson now."}
-            return {"ok": True, "say": "Web call: in Tamil, say you will end this call now and a button will appear on their screen "
-                                       "to call the showroom staff directly. Then stop talking."}
+            asyncio.ensure_future(self.emit("handoff", {"phone": staff}))  # web: the page shows Call / WhatsApp buttons; call goes on
+            return {"ok": True, "say": "Web call: you cannot connect calls from the website. In Tamil, say the staff number is now on "
+                                       "their screen with a Call button and a WhatsApp button, they can call any time, and ask if "
+                                       "they need anything else from you meanwhile. Do not end the call."}
         self.pending = {"action": "end"}
         return {"ok": True, "say": "Say a short goodbye in Tamil."}
 
