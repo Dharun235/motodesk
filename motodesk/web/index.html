@@ -12,82 +12,104 @@
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <style>
-  :root { --ink: #f6ead6; --muted: #bfa98a; --gold: #e2b45c; --gold2: #b8863b; --brown: #3a2718; --card: rgba(255,240,215,.08); --line: rgba(226,180,92,.25); }
+  :root { --ink: #f6ead6; --muted: #bfa98a; --gold: #e2b45c; --gold2: #b8863b; --card: rgba(255,240,215,.07); --line: rgba(226,180,92,.22); }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; font-family: 'Noto Sans Tamil', system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent;
-    background: radial-gradient(90% 60% at 80% 0%, #5a3b22 0%, transparent 60%), radial-gradient(80% 60% at 0% 100%, #3d2716 0%, transparent 60%), #1e140c; }
-  button { font: inherit; cursor: pointer; border: 0; }
-  .app { max-width: 520px; min-height: 100%; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+    background: radial-gradient(120% 55% at 50% 0%, #4a301b 0%, transparent 70%), #1a110a; }
+  button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+  .app { max-width: 480px; height: 100dvh; overflow-y: auto; margin: 0 auto; display: flex; flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)); }
 
-  .top { display: flex; align-items: center; justify-content: space-between; }
-  .shop { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px rgba(226,180,92,.2); }
-  .shop { color: var(--gold); }
-  .pill { border: 1px solid var(--line); background: var(--card); backdrop-filter: blur(10px); border-radius: 999px; padding: 6px 12px; font-size: .82rem; color: var(--muted); }
+  /* header: monogram + name on the left, minutes / logout / map on the right */
+  .top { display: flex; align-items: center; gap: 10px; }
+  .mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; color: #24180f;
+    background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); box-shadow: 0 6px 16px rgba(226,180,92,.25); }
+  .brand { flex: 1; line-height: 1.2; min-width: 0; }
+  #shop, .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #shop { display: block; font-weight: 800; font-size: 1rem; color: var(--gold); letter-spacing: .2px; }
+  .where { display: block; font-size: .72rem; color: var(--muted); }
+  .icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--card); color: var(--muted); text-decoration: none; }
+  .icon svg { width: 18px; height: 18px; }
   #who { display: none; align-items: center; gap: 8px; }
-  #logout { background: none; color: var(--muted); font-size: .82rem; text-decoration: underline; }
+  .pill { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 11px; font-size: .75rem; color: var(--gold); white-space: nowrap; }
 
-  #scene { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 42vh; margin: 4px auto 0; }
+  /* hero: the turntable with the greeting laid over its foot */
+  .hero { position: relative; margin: 6px -18px 0; }
+  #scene { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 36vh; transition: max-height .5s ease; }
+  .incall #scene { max-height: 22vh; }  /* during a call the chat gets the room */
+  .incall .sub { display: none; }
   #scene canvas { width: 100% !important; height: 100% !important; display: block; }
   #scene .fallback { position: absolute; inset: 0; display: none; place-items: center; }
   #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(226,180,92,.45), transparent 70%); }
+  .caption { text-align: center; margin-top: 2px; padding: 0 18px; }
+  #status { font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; min-height: 1.5em; letter-spacing: .2px; }
+  .sub { font-size: .8rem; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+  .sub::before, .sub::after { content: ''; display: inline-block; width: 14px; height: 1px; background: var(--line); vertical-align: middle; margin: 0 8px; }
 
-  #status { text-align: center; font-weight: 600; min-height: 1.6em; margin-top: 2px; }
-  .controls { position: relative; display: flex; justify-content: center; align-items: center; margin: 30px 0 26px; }
-  #call { width: 84px; height: 84px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
-    background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 14px 34px rgba(226,180,92,.4); transition: transform .15s, background .3s; }
-  #call:active { transform: scale(.94); }
-  #call { position: relative; z-index: 1; }
-  .ring { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; pointer-events: none;
-    border: 3px solid var(--gold); box-shadow: 0 0 18px rgba(226,180,92,.55), inset 0 0 12px rgba(226,180,92,.35); opacity: 0; transition: opacity .3s; will-change: transform; }
-  .live ~ .ring, .controls.on .ring { opacity: 1; }
-  .r2 { border-width: 2px; border-color: rgba(226,180,92,.6); box-shadow: 0 0 24px rgba(226,180,92,.3); }
-  #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(0,0,0,.45); }
-  #call svg { width: 34px; height: 34px; }
-  #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
-  #kbd { position: absolute; left: calc(50% + 62px); width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
-  #kbd svg { width: 22px; height: 22px; }
-  #callLabel { text-align: center; color: var(--muted); font-size: .9rem; }
-
-  #log { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 26vh; overflow-y: auto; }
-  #log:empty { display: none; }
-  .msg { padding: 9px 14px; border-radius: 18px; max-width: 88%; line-height: 1.5; font-size: .95rem; animation: in .25s ease-out; }
-  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
-  .maya { background: rgba(255,240,215,.1); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 6px; }
-  .caller { background: linear-gradient(140deg, var(--gold), var(--gold2)); color: #24180f; align-self: flex-end; border-bottom-right-radius: 6px; }
-  #type { display: none; gap: 8px; margin-top: 10px; }
-  #type input, #auth input { flex: 1; padding: 13px 16px; border: 0; border-radius: 16px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); outline: 2px solid transparent; }
-  #type input:focus, #auth input:focus { outline-color: var(--gold); }
+  /* login */
+  #auth { display: none; flex-direction: column; gap: 10px; margin: 18px 0 0; padding: 18px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); }
+  #auth .hint { text-align: center; color: var(--muted); font-size: .8rem; }
+  input { flex: 1; min-width: 0; padding: 13px 16px; border-radius: 14px; font: inherit; color: var(--ink); background: rgba(0,0,0,.25); border: 1px solid var(--line); outline: 2px solid transparent; }
+  input:focus { outline-color: var(--gold); }
   ::placeholder { color: var(--muted); }
-  .go { border-radius: 16px; padding: 13px 18px; background: linear-gradient(140deg, var(--gold), var(--gold2)); color: #24180f; font-weight: 700; }
+  .go { border-radius: 14px; padding: 13px 18px; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; font-weight: 800; }
 
-  #auth { display: none; flex-direction: column; gap: 10px; margin-top: 10px; }
-  #auth .hint { text-align: center; color: var(--muted); font-size: .85rem; }
+  /* talk: chat feed fills the middle, the call dock sits at the bottom */
+  #stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 0 6px; display: flex; flex-direction: column; gap: 12px;
+    mask-image: linear-gradient(transparent, #000 14px); -webkit-mask-image: linear-gradient(transparent, #000 14px); }
+  #log { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+  #log:empty { display: none; }
+  .msg { padding: 9px 14px; border-radius: 18px; max-width: 86%; line-height: 1.5; font-size: .93rem; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  .maya { background: rgba(255,240,215,.08); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 6px; }
+  .caller { background: linear-gradient(140deg, var(--gold), var(--gold2)); color: #24180f; align-self: flex-end; border-bottom-right-radius: 6px; }
+  #type { display: none; gap: 8px; margin-top: 8px; }
 
-  .card { border: 1px solid var(--line); background: var(--card); backdrop-filter: blur(10px); border-radius: 20px; padding: 14px 16px; margin-top: 14px; }
-  #mine { display: none; }
-  #mine h3 { margin: 0 0 6px; font-size: .9rem; color: var(--gold); font-weight: 600; }
+  .card { border: 1px solid var(--line); background: var(--card); border-radius: 20px; padding: 14px 16px; }
+  #mine { display: none; font-size: .9rem; }
+  #mine h3 { margin: 0 0 4px; font-size: .78rem; color: var(--gold); font-weight: 600; letter-spacing: .3px; }
   #mine ul { list-style: none; margin: 0 0 10px; padding: 0; }
   #mine ul:last-child { margin-bottom: 0; }
-  #mine li { padding: 4px 0; }
-  #handoff { display: none; text-align: center; }
-  #handoff a { display: inline-block; margin: 10px 5px 0; padding: 11px 20px; border-radius: 999px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 700; background: linear-gradient(140deg, var(--gold), var(--gold2)); color: #24180f; }
+  #mine li { padding: 3px 0; }
+  #handoff { display: none; text-align: center; font-size: .9rem; }
+  #handoff b { display: block; font-size: 1.15rem; color: var(--gold); margin-top: 2px; letter-spacing: .5px; }
+  #handoff .btns { display: flex; gap: 8px; margin-top: 12px; }
+  #handoff a { flex: 1; padding: 11px 0; border-radius: 14px; text-decoration: none; font-weight: 800; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; }
   #handoff a + a { background: #25d366; color: #fff; }
 
-  .foot { margin-top: auto; padding-top: 22px; text-align: center; font-size: .82rem; color: var(--muted); }
-  .foot a { color: var(--muted); }
+  .dock { padding-top: 10px; text-align: center; }
+  .controls { position: relative; display: flex; justify-content: center; align-items: center; height: 124px; }
+  #call { position: relative; z-index: 1; width: 82px; height: 82px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
+    background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 14px 34px rgba(226,180,92,.35); transition: transform .15s, background .3s; }
+  #call:active { transform: scale(.94); }
+  #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(0,0,0,.45); }
+  #call svg { width: 32px; height: 32px; }
+  #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
+  .ring { position: absolute; left: 50%; top: 50%; width: 82px; height: 82px; margin: -41px 0 0 -41px; border-radius: 50%; pointer-events: none;
+    border: 3px solid var(--gold); box-shadow: 0 0 18px rgba(226,180,92,.55), inset 0 0 12px rgba(226,180,92,.35); opacity: 0; transition: opacity .3s; will-change: transform; }
+  .controls.on .ring { opacity: 1; }
+  .r2 { border-width: 2px; border-color: rgba(226,180,92,.6); box-shadow: 0 0 24px rgba(226,180,92,.3); }
+  #kbd { position: absolute; right: 8px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
+  #kbd svg { width: 21px; height: 21px; }
+  #callLabel { color: var(--muted); font-size: .85rem; letter-spacing: .2px; }
 </style>
 </head>
 <body>
 <div class="app">
-  <div class="top">
-    <div class="shop"><span class="dot"></span><span id="shop">குபேரா ஆட்டோஸ்</span></div>
-    <div id="who"><span class="pill" id="left"></span><button id="logout" title="வெளியேறு">வெளியேறு</button></div>
-  </div>
+  <header class="top">
+    <div class="mark">கு</div>
+    <div class="brand"><span id="shop">குபேரா ஆட்டோஸ்</span><span class="where">குறிச்சி · கோயம்புத்தூர்</span></div>
+    <div id="who"><span class="pill" id="left"></span>
+      <button id="logout" class="icon" title="வெளியேறு" aria-label="வெளியேறு"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
+    <a id="map" class="icon" target="_blank" rel="noopener" title="ஷோரூம் வழி" aria-label="ஷோரூம் வழி"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></a>
+  </header>
 
-  <div id="scene"><div class="fallback"><i></i></div></div>
-  <div id="status">வணக்கம்! நான் மாயா</div>
+  <section class="hero">
+    <div id="scene"><div class="fallback"><i></i></div></div>
+    <div class="caption"><div id="status">வணக்கம்! நான் மாயா</div><div class="sub">பைக் · விலை · தவணை · டெஸ்ட் ரைடு</div></div>
+  </section>
 
   <form id="auth">
     <input id="user" placeholder="பயனர் பெயர்" autocomplete="username" autocapitalize="none">
@@ -97,23 +119,24 @@
   </form>
 
   <div id="stage">
-    <div class="controls">
-      <i class="ring r1"></i><i class="ring r2"></i>
-      <button id="call" aria-label="பேசு">
-        <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <svg class="end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-      <button id="kbd" aria-label="தட்டச்சு"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg></button>
+    <div class="feed">
+      <div class="card" id="mine"></div>
+      <div id="log"></div>
+      <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச<b id="staff"></b><div class="btns"><a id="dial">📞 அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div></div>
     </div>
-    <div id="callLabel">தட்டிப் பேசுங்கள்</div>
-    <div id="log"></div>
     <form id="type"><input id="text" placeholder="இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button class="go">அனுப்பு</button></form>
+    <div class="dock">
+      <div class="controls">
+        <i class="ring r1"></i><i class="ring r2"></i>
+        <button id="call" aria-label="பேசு">
+          <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <button id="kbd" aria-label="தட்டச்சு"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg></button>
+      </div>
+      <div id="callLabel">தட்டிப் பேசுங்கள்</div>
+    </div>
   </div>
-
-  <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச: <b id="staff"></b><br><a id="dial">📞 அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div>
-  <div class="card" id="mine"></div>
-
-  <div class="foot"><a id="map" target="_blank" rel="noopener">📍 ஷோரூம் வழி</a></div>
 </div>
 
 <script>
@@ -146,12 +169,12 @@ function meter(an) {
 }
 // Maya's voice ring: gold rings around the call button swell with whoever is talking.
 (function ring() {
-  const r1 = $('.r1'), r2 = $('.r2'), box = $('.controls'); let v = 0, t = 0;
+  const r1 = $('.r1'), r2 = $('.r2'), box = $('.controls'), app = $('.app'); let v = 0, t = 0;
   (function frame() {
     t += 1 / 60; const live = !!ws;
-    v += ((live ? window.maya.level() : 0) - v) * 0.25;
+    v += (Math.min(live ? window.maya.level() : 0, 0.2) - v) * 0.25;  // capped so rings stay clear of the text
     const breathe = live ? 0.04 * Math.sin(t * 2.2) : 0;
-    box.classList.toggle('on', live);
+    box.classList.toggle('on', live); app.classList.toggle('incall', live);
     r1.style.transform = `scale(${1.12 + breathe + v * 2})`;
     r2.style.transform = `scale(${1.3 + breathe * 1.5 + v * 3.4})`;
     r1.style.borderColor = window.maya.state === 'speaking' ? '#f0c860' : 'var(--gold)';
@@ -167,7 +190,7 @@ function say(who, text) {
     $('#log').append(el); last = { who, el };
     while ($('#log').children.length > 6) $('#log').firstChild.remove();  // keep only the latest few lines on screen
   }
-  $('#log').scrollTop = $('#log').scrollHeight;
+  $('.feed').scrollTop = $('.feed').scrollHeight;
 }
 
 function speaking() {
@@ -190,13 +213,13 @@ async function loadQuota() {
   const q = await (await fetch(`/quota?id=${id}`, { headers })).json();
   if (q.locked) delete localStorage.mayaToken;  // missing or expired login
   $('#auth').style.display = q.locked ? 'flex' : 'none';
-  $('#stage').style.display = q.locked ? 'none' : '';
+  $('#stage').style.display = q.locked ? 'none' : 'flex';
   $('#call').style.display = q.locked ? 'none' : '';
   $('#who').style.display = q.locked ? 'none' : 'flex';
   $('#logout').style.display = q.username ? '' : 'none';
   $('#left').textContent = `${q.my_minutes_left} நிமி மீதம்`;
   $('#left').title = `${q.calls_left} அழைப்புகள் மீதம்`;
-  if (!ws) $('#status').textContent = q.locked ? 'வணக்கம்! உள்நுழையுங்கள்' : q.username ? `வணக்கம், ${q.username}!` : 'வணக்கம்! நான் மாயா';
+  if (!ws) $('#status').textContent = q.locked ? 'வணக்கம்!' : q.username ? `வணக்கம், ${q.username}!` : 'வணக்கம்! நான் மாயா';
   if (q.username) loadMine();
 }
 
@@ -227,7 +250,7 @@ function showHandoff(phone) {
   $('#dial').href = `tel:${phone.replace(/[^\d+]/g, '')}`;
   $('#wa').href = `https://wa.me/${phone.replace(/\D/g, '')}`;
   $('#handoff').style.display = 'block';
-  $('#handoff').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('.feed').scrollTo({ top: $('.feed').scrollHeight, behavior: 'smooth' });
 }
 
 function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; speaking(); }
@@ -402,6 +425,7 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w / h;
   const far = w / h < 1.2 ? 6.2 : 5;  // narrow screens: step back so the whole turn fits
   camera.position.set(0, 1.7, far); camera.lookAt(0, 0.58, 0); camera.updateProjectionMatrix();
+  renderer.render(scene, camera);  // no blank frame while the box resizes
 }
 new ResizeObserver(resize).observe(box); resize();
 
