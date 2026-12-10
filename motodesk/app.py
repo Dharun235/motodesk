@@ -51,7 +51,7 @@ app = FastAPI(title="MotoDesk")
 @app.get("/health")
 def health() -> dict:
     """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
-    return {"ok": True, "sheets": sheets.book() is not None}
+    return {"ok": True, "sheets": sheets.book() is not None, "staff_phone": bool(os.environ.get("STAFF_PHONE"))}
 
 
 def login_required() -> bool:

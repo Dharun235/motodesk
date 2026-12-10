@@ -3,7 +3,7 @@
   "showroom": {
     "name": "Gubera Autos",
     "city": "Coimbatore",
-    "address": "Kurichi, Coimbatore",
+    "address": "409-B, Kurichi Main Road (Pollachi Main Road), near Kurichi Pirivu bus stop, G K Square, Kurichi, Coimbatore",
     "hours": "Monday to Saturday 9:30 AM to 8 PM, Sunday 10 AM to 2 PM",
     "test_ride_slots": ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00", "18:00"],
     "loan_interest_rate_pct": 9.5,
