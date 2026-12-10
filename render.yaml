@@ -23,3 +23,5 @@ services:
         value: "20"
       - key: MAX_CONCURRENT_CALLS
         value: "3"
+      - key: DAILY_MINUTES
+        value: "120"

@@ -91,8 +91,8 @@ def live_config(phone: str) -> types.LiveConnectConfig:
 class Call:
     """One live conversation. Use `async with Call(phone, emit) as call:` then feed `audio()` or `say()`."""
 
-    def __init__(self, phone: str, emit, remember: bool = True):
-        self.phone, self.emit, self.remember = phone, emit, remember
+    def __init__(self, phone: str, emit, remember: bool = True, max_seconds: int = MAX_CALL_SECONDS):
+        self.phone, self.emit, self.remember, self.max_seconds = phone, emit, remember, max_seconds
         self.tools_used: list[str] = []
         self.transcript: list[tuple[str, str]] = []  # (speaker, text), merged per turn, for memory
         self.pending: dict | None = None  # end/transfer to perform once the goodbye has been spoken
@@ -102,7 +102,7 @@ class Call:
         self._ctx = client().aio.live.connect(model=MODEL, config=live_config(self.phone))
         self.session = await self._ctx.__aenter__()
         self._loop = asyncio.create_task(self._receive())
-        self._timer = asyncio.get_running_loop().call_later(MAX_CALL_SECONDS, self._time_up)
+        self._timer = asyncio.get_running_loop().call_later(self.max_seconds, self._time_up)
         return self
 
     async def __aexit__(self, *exc):

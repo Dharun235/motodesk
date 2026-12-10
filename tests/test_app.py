@@ -21,7 +21,7 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
     got = []
 
     class FakeCall:
-        def __init__(self, phone, emit):
+        def __init__(self, phone, emit, max_seconds=0):
             self.phone, self.emit = phone, emit
 
         async def __aenter__(self):
@@ -40,6 +40,7 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
 
     monkeypatch.setattr(app_module, "Call", FakeCall)
     with client.websocket_connect("/talk?id=abc") as ws:
+        assert ws.receive_json()["type"] == "limit"
         ws.send_bytes(b"\x00" * 640)
         assert ws.receive_bytes() == b"\x01\x02"
         assert ws.receive_json() == {"type": "end", "data": {"action": "end"}}
@@ -49,9 +50,19 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
 def test_admit_limits_per_visitor_and_concurrency(monkeypatch):
     monkeypatch.setattr(app_module, "CALLS_PER_DAY", 2)
     assert app_module.admit("1.2.3.4") is None and app_module.admit("1.2.3.4") is None
-    assert "Daily" in app_module.admit("1.2.3.4")
+    assert "used today's calls" in app_module.admit("1.2.3.4")
     monkeypatch.setattr(app_module, "live_calls", app_module.MAX_CONCURRENT)
     assert "other calls" in app_module.admit("5.6.7.8")
+
+
+def test_quota_reports_budget_and_calls_left(monkeypatch):
+    monkeypatch.setattr(app_module, "DAILY_MINUTES", 100)
+    monkeypatch.setattr(app_module, "seconds_used", app_module.Counter({app_module.quota_day(): 25 * 60}))
+    q = client.get("/quota", headers={"x-forwarded-for": "9.9.9.9, 10.0.0.1"}).json()
+    assert q["percent_left"] == 75 and q["minutes_left"] == 75
+    assert q["calls_left"] == app_module.CALLS_PER_DAY and "T00:00:00" in q["resets_at"]
+    monkeypatch.setattr(app_module, "seconds_used", app_module.Counter({app_module.quota_day(): 100 * 60}))
+    assert "used up" in app_module.admit("9.9.9.9")
 
 
 def test_leads_requires_password():
