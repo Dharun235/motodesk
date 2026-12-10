@@ -107,7 +107,7 @@
   .r2 { border-width: 2px; border-color: rgba(226,180,92,.6); box-shadow: 0 0 24px rgba(226,180,92,.3); }
   #kbd { position: absolute; right: 8px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
   #kbd svg { width: 21px; height: 21px; }
-  #callLabel { color: var(--muted); font-size: 14px; }
+  #callLabel { color: var(--muted); font-size: 14px; text-align: center; max-width: 320px; }
   @media (max-width: 380px) { .mark { display: none; } .top, #who { gap: 6px; } #shop { font-size: .95rem; } .icon { width: 40px; height: 40px; } .pill { padding: 6px 9px; } }  /* small phones: keep the shop name whole */
   @media (max-width: 420px) { .top.pill-on .mark { display: none; } }  /* the minutes pill needs the room; keep the shop name whole */
   #call:focus-visible, .icon:focus-visible, #kbd:focus-visible, .go:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
@@ -170,10 +170,11 @@ const worklet = `class Mic extends AudioWorkletProcessor {
 }
 registerProcessor('mic', Mic);`;
 
-const CONNECTED = 'இணைக்கப்பட்டது', RELOGIN = 'மீண்டும் உள்நுழையுங்கள்.';  // RELOGIN must match the server
+const CONNECTED = 'இணைக்கப்பட்டது', RELOGIN = 'மீண்டும் உள்நுழையுங்கள்.', DROPPED = 'இணைப்பு துண்டிக்கப்பட்டது';  // RELOGIN must match the server
 const id = localStorage.mayaId || (localStorage.mayaId = crypto.randomUUID());
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+let ended = false, endNote = '', greeting = true;  // greeting: mic stays muted until Maya's hello is spoken, so her own voice can't interrupt it
 let ws, micCtx, countdown, outCtx, stream, outMeter, micMeter, playAt = 0, sources = [], last = null;
 
 // The 3D scene reads these each frame: who is talking and how loud (0..1).
@@ -273,6 +274,8 @@ function showHandoff(phone) {
   $('.feed').scrollTo({ top: $('.feed').scrollHeight, behavior: 'smooth' });
 }
 
+const queued = () => (outCtx ? Math.max(0, (playAt - outCtx.currentTime) * 1000) : 0) + 300;  // let Maya's last words finish
+
 function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; speaking(); }
 
 async function start() {
@@ -283,11 +286,13 @@ async function start() {
   micMeter = micCtx.createAnalyser(); micMeter.fftSize = 1024; mic.connect(micMeter); mic.connect(node);
   outMeter = outCtx.createAnalyser(); outMeter.fftSize = 1024; outMeter.connect(outCtx.destination);
 
+  ended = false; endNote = ''; greeting = true;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/talk?id=${id}`);
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     if (localStorage.mayaToken) ws.send(JSON.stringify({ token: localStorage.mayaToken }));  // first message, never in the URL
-    $('#status').textContent = CONNECTED; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data);
+    setTimeout(() => { greeting = false; }, 15000);  // never leave the mic muted if the hello's end is missed
+    $('#status').textContent = CONNECTED; node.port.onmessage = (e) => !greeting && ws?.readyState === 1 && ws.send(e.data);
   };
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data);
@@ -295,18 +300,24 @@ async function start() {
     if (m.type === 'said') say('maya', m.data);
     else if (m.type === 'heard') say('caller', m.data);
     else if (m.type === 'clear') stopPlayback();
+    else if (m.type === 'turn') greeting = false;
     else if (m.type === 'busy') {
-      $('#status').textContent = m.data;
+      endNote = m.data; $('#status').textContent = m.data;
       if (m.data === RELOGIN) { delete localStorage.mayaToken; loadQuota(); }
     }
     else if (m.type === 'handoff') showHandoff(m.data.phone);
     else if (m.type === 'limit') startCountdown(m.data);
     else if (m.type === 'end') {
       if (m.data?.action === 'transfer' && m.data.phone) showHandoff(m.data.phone);
-      setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+      ended = true; if (m.data?.reason === 'agent error') endNote = DROPPED;
+      setTimeout(stop, queued());
     }
   };
-  ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !/^\d+:\d\d$|^இணை/.test(note)) $('#status').textContent = note; };
+  ws.onclose = () => {  // the server closed it: after an end event, a busy reply, or a dropped connection
+    if (!ws) return;  // we hung up ourselves
+    if (!ended && !endNote) endNote = DROPPED;
+    setTimeout(stop, queued());
+  };
   $('#call').classList.add('live'); $('#call').setAttribute('aria-label', 'அழைப்பை முடி'); $('#kbd').style.display = 'grid'; setState('listening', 'இணைக்கிறேன்…');
 }
 
@@ -318,7 +329,7 @@ function stop() {
   sources = []; playAt = 0; outMeter = micMeter = null;
   $('#status').textContent = 'அழைப்பு முடிந்தது';
   $('#call').classList.remove('live'); $('#call').setAttribute('aria-label', 'பேசு'); $('#kbd').style.display = 'none'; $('#type').style.display = 'none';
-  setState('idle', 'தட்டிப் பேசுங்கள்');
+  setState('idle', endNote ? `${endNote}. மீண்டும் பேச தட்டுங்கள்` : 'தட்டிப் பேசுங்கள்');  // the headline turns back into a greeting soon
 }
 
 $('#auth').onsubmit = async (e) => {

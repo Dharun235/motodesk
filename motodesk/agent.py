@@ -91,6 +91,7 @@ def live_config(phone: str, about: str = "") -> types.LiveConnectConfig:
         speech_config=speech,
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=HEARD_LANGUAGES),  # else Tamil can come out as Malayalam
         realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
+            start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,  # phone speakers leak Maya's voice into the mic
             end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # people pause mid-sentence to think
             silence_duration_ms=PAUSE_MS)),
         output_audio_transcription=types.AudioTranscriptionConfig(),
