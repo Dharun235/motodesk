@@ -22,12 +22,13 @@ load_dotenv()
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, Response  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from twilio.request_validator import RequestValidator  # noqa: E402
 
 from motodesk import accounts, audio, sheets  # noqa: E402
 from motodesk.agent import MAX_CALL_SECONDS, Call  # noqa: E402
 from motodesk.store import BIKES, SHOWROOM, rows  # noqa: E402
-from motodesk.tools import _today  # noqa: E402
+from motodesk.tools import _today, on_road  # noqa: E402
 
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 BIKE_NAMES = {b["id"]: f"{b['brand']} {b['model']}" for b in BIKES}
@@ -46,6 +47,8 @@ login_failures: Counter = Counter()  # (quota day, ip) -> failed logins, to stop
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
+PHOTOS = Path(__file__).parent / "web" / "photos"  # showroom photos; the first (by name) is the page header
+app.mount("/photos", StaticFiles(directory=PHOTOS), name="photos")
 
 
 @app.get("/health")
@@ -96,6 +99,17 @@ async def login(request: Request) -> dict:
     if not _attempt(request, accounts.check(name, password)):
         return {"error": "பயனர் பெயர் அல்லது கடவுச்சொல் தவறு."}
     return {"token": accounts.token(name), "username": accounts.clean(name)}
+
+
+@app.get("/catalog")
+def catalog() -> dict:
+    """Public showroom card and bike gallery for the page (the same facts Maya tells any caller)."""
+    return {"name": SHOWROOM.get("name_tamil", SHOWROOM["name"]), "address": SHOWROOM.get("address_tamil", SHOWROOM["address"]),
+            "map": SHOWROOM["address"], "hours": SHOWROOM.get("hours_tamil", SHOWROOM["hours"]),
+            "photos": sorted(p.name for p in PHOTOS.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}),
+            "bikes": [{"name": f"{b['brand']} {b['model']}", "type": b["type"],
+                       "from": on_road(min(v["ex_showroom"] for v in b["variants"])),
+                       "colours": [c for c, n in b["stock"].items() if n > 0]} for b in BIKES]}
 
 
 @app.get("/")

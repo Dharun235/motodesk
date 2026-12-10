@@ -2,55 +2,179 @@
 <html lang="ta">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d3a">
 <title>மாயாவிடம் பேசுங்கள்</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #1d1d1f; background: #fafafa; }
-  h1 { margin: 0 0 4px; font-size: 1.6rem; }
-  p.sub { margin: 0 0 20px; color: #666; }
-  button#call { font-size: 1.1rem; padding: 14px 28px; border: 0; border-radius: 999px; background: #0a7d32; color: #fff; cursor: pointer; }
-  button#call.live { background: #c62828; }
-  #status { margin-left: 12px; color: #666; }
-  #log { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
-  .msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; line-height: 1.4; }
-  .maya { background: #fff; border: 1px solid #e0e0e0; align-self: flex-start; }
-  .caller { background: #0a7d32; color: #fff; align-self: flex-end; }
-  form { margin-top: 16px; display: none; gap: 8px; }
-  form input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
-  #auth { display: none; flex-direction: column; gap: 8px; margin-bottom: 16px; max-width: 360px; }
-  #auth input { padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
-  #auth button { padding: 10px; border: 0; border-radius: 8px; background: #0a7d32; color: #fff; font-size: 1rem; }
-  #auth a, #who a { color: #0a7d32; cursor: pointer; }
-  #handoff { display: none; margin: 16px 0; padding: 12px; border: 1px solid #0a7d32; border-radius: 12px; background: #f0f8f2; }
-  #handoff a { display: inline-block; margin: 8px 8px 0 0; padding: 10px 18px; border-radius: 999px; background: #0a7d32; color: #fff; text-decoration: none; }
-  #mine { display: none; margin: 16px 0; }
-  #mine h3 { margin: 12px 0 4px; font-size: 1rem; }
-  #mine ul { margin: 0; padding-left: 20px; }
-  #who { display: none; margin-bottom: 12px; color: #555; }
-  #quota { margin-top: 16px; font-size: .9rem; color: #555; }
-  #quota .bar { height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
-  #quota .bar span { display: block; height: 100%; width: 0; background: #0a7d32; transition: width .4s; }
-  #quota.low .bar span { background: #c62828; }
-  small { display: block; margin-top: 24px; color: #888; }
+  :root {
+    --ink: #10201f; --muted: #5b6b69; --line: #e3ebe9; --card: #ffffff; --bg: #f3f7f6;
+    --brand: #0b3d3a; --brand2: #13807a; --accent: #f5a524; --accent2: #ff7a45; --danger: #d64545;
+    --radius: 22px; --shadow: 0 10px 30px rgba(11, 61, 58, .10);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Noto Sans Tamil', system-ui, sans-serif; color: var(--ink); background: var(--bg); -webkit-tap-highlight-color: transparent; }
+  a { color: var(--brand2); }
+  button { font: inherit; cursor: pointer; }
+
+  /* Hero */
+  header { position: relative; overflow: hidden; color: #fff; padding: 28px 20px 96px;
+    background: radial-gradient(120% 90% at 100% 0%, #1c9b8f 0%, transparent 55%), linear-gradient(160deg, #0b3d3a 0%, #0f5752 60%, #13807a 100%); }
+  header .wrap { max-width: 760px; margin: 0 auto; position: relative; z-index: 1; }
+  .brandline { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .3px; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,.2); }
+  header h1 { margin: 22px 0 6px; font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.2; }
+  header p { margin: 0; opacity: .88; max-width: 30rem; line-height: 1.6; }
+  .road { position: absolute; left: 0; right: 0; bottom: 34px; height: 4px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 34px, transparent 34px 60px); animation: road 1.6s linear infinite; }
+  @keyframes road { to { background-position: -60px 0; } }
+  .hero-ride { position: absolute; right: max(4vw, 12px); bottom: 30px; width: min(42vw, 230px); opacity: .95; animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px); } }
+
+  main { max-width: 760px; margin: -70px auto 0; padding: 0 14px 40px; position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+  h2 { margin: 0 0 12px; font-size: 1.1rem; }
+
+  /* Login */
+  #auth { display: none; flex-direction: column; gap: 10px; }
+  #auth input, #type input { padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px; font: inherit; background: #fbfdfd; }
+  #auth input:focus, #type input:focus { outline: none; border-color: var(--brand2); box-shadow: 0 0 0 4px rgba(19,128,122,.12); }
+  .btn { border: 0; border-radius: 14px; padding: 14px 18px; background: var(--brand); color: #fff; font-weight: 600; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  #who { display: none; color: var(--muted); font-size: .92rem; margin-bottom: 6px; }
+  #who a { cursor: pointer; font-weight: 600; }
+
+  /* Maya orb + call */
+  .stage { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 6px 0 4px; }
+  .orb { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
+  .orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(19,128,122,.25); }
+  .orb.live .ring { animation: pulse 2.2s ease-out infinite; }
+  .orb.live .ring:nth-child(2) { animation-delay: .7s; }
+  .orb.live .ring:nth-child(3) { animation-delay: 1.4s; }
+  .orb.speaking .ring { border-color: rgba(245,165,36,.55); animation-duration: 1.1s; }
+  @keyframes pulse { from { transform: scale(.8); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+  .face { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; font-size: 2.1rem; font-weight: 800; color: #fff;
+    background: radial-gradient(circle at 30% 25%, #2fc1b1, #0f5752 70%); box-shadow: 0 12px 28px rgba(15,87,82,.35), inset 0 -6px 14px rgba(0,0,0,.18); transition: transform .2s; }
+  .orb.speaking .face { background: radial-gradient(circle at 30% 25%, #ffcc66, #f08a24 70%); transform: scale(1.04); }
+  .who-name { font-weight: 800; font-size: 1.15rem; }
+  #call { display: inline-flex; align-items: center; gap: 10px; border: 0; border-radius: 999px; padding: 16px 30px; font-weight: 700; font-size: 1.05rem; color: #fff;
+    background: linear-gradient(135deg, var(--brand2), var(--brand)); box-shadow: 0 10px 24px rgba(15,87,82,.35); transition: transform .15s; }
+  #call:active { transform: scale(.97); }
+  #call.live { background: linear-gradient(135deg, #ef6b6b, var(--danger)); box-shadow: 0 10px 24px rgba(214,69,69,.35); }
+  #call svg { width: 22px; height: 22px; }
+  #status { min-height: 1.4em; color: var(--muted); font-size: .95rem; }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 9px 14px; font-size: .92rem; color: var(--ink); white-space: nowrap; }
+  .chip:hover, .chip.on { border-color: var(--brand2); color: var(--brand2); background: #effaf8; }
+
+  #log { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-height: 340px; overflow-y: auto; }
+  #log:empty { display: none; }
+  .msg { padding: 10px 14px; border-radius: 18px; max-width: 86%; line-height: 1.55; animation: in .2s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  .maya { background: #eef6f5; border-bottom-left-radius: 6px; align-self: flex-start; }
+  .caller { background: var(--brand); color: #fff; border-bottom-right-radius: 6px; align-self: flex-end; }
+  #type { display: none; gap: 8px; margin-top: 12px; }
+  #type input { flex: 1; }
+
+  #handoff { display: none; border-radius: var(--radius); padding: 18px; color: #fff; background: linear-gradient(135deg, var(--accent2), var(--accent)); box-shadow: var(--shadow); }
+  #handoff b { font-size: 1.1rem; }
+  #handoff a { display: inline-flex; margin: 12px 8px 0 0; padding: 11px 18px; border-radius: 999px; background: #fff; color: var(--ink); text-decoration: none; font-weight: 700; }
+
+  #mine { display: none; }
+  #mine h3 { margin: 14px 0 8px; font-size: .98rem; color: var(--brand); }
+  #mine h3:first-child { margin-top: 0; }
+  #mine ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  #mine li { padding: 10px 14px; background: #f6faf9; border: 1px solid var(--line); border-radius: 14px; }
+
+  #quota .bar { height: 10px; background: #e8efee; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
+  #quota .bar span { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--brand2), #3fd0bf); transition: width .5s; }
+  #quota.low .bar span { background: linear-gradient(90deg, var(--danger), var(--accent2)); }
+  #quota p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.6; }
+
+  /* Bike gallery */
+  .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .bikes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 46%); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 2px 8px; scrollbar-width: thin; }
+  .bike { scroll-snap-align: start; border: 1.5px solid var(--line); border-radius: 18px; padding: 12px; background: linear-gradient(180deg, #f7fbfa, #fff); text-align: left; transition: transform .15s, border-color .15s; }
+  .bike:hover { transform: translateY(-2px); border-color: var(--brand2); }
+  .bike svg { width: 100%; height: 96px; display: block; }
+  .bike .n { font-weight: 700; margin-top: 6px; }
+  .bike .p { color: var(--brand2); font-weight: 700; font-size: .95rem; }
+  .bike .c { display: flex; gap: 5px; margin-top: 8px; }
+  .bike .c i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+  .bike .t { font-size: .8rem; color: var(--muted); }
+
+  header.photo { background-size: cover; background-position: center; }
+  .photos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 70%); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 16px; scroll-snap-align: start; }
+  @media (min-width: 640px) { .photos { grid-auto-columns: minmax(220px, 45%); } }
+  footer { max-width: 760px; margin: 0 auto; padding: 0 20px 40px; color: var(--muted); font-size: .9rem; line-height: 1.7; }
+  footer .card { display: grid; gap: 6px; }
+  footer b { color: var(--ink); }
+  @media (min-width: 640px) { .bikes { grid-auto-columns: minmax(210px, 31%); } }
 </style>
 </head>
 <body>
-<h1>மாயாவிடம் பேசுங்கள்</h1>
-<p class="sub">ஷோரூமின் AI உதவியாளர். பைக், விலை, மாதத் தவணை, பழைய வண்டி மாற்றம் பற்றி கேளுங்கள், அல்லது ஓட்டிப் பார்க்க நேரம் புக் பண்ணுங்கள்.</p>
-<form id="auth">
-  <input id="user" placeholder="பயனர் பெயர்" autocomplete="username" autocapitalize="none">
-  <input id="pw" type="password" placeholder="கடவுச்சொல்" autocomplete="current-password">
-  <button id="go">உள்நுழைக</button>
-  <span>உள்நுழைவு வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்.</span>
-</form>
-<div id="who">உள்நுழைந்தவர்: <b id="me"></b> · <a id="logout">வெளியேறு</a></div>
-<button id="call">அழைப்பைத் தொடங்கு</button><span id="status"></span>
-<div id="handoff">எங்கள் ஊழியரிடம் பேச: <b id="staff"></b><br><a id="dial">இப்போ அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div>
-<div id="mine"></div>
-<div id="quota"><div class="bar"><span></span></div><p></p></div>
-<form id="type"><input id="text" placeholder="அல்லது இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button>அனுப்பு</button></form>
-<div id="log"></div>
-<small>ஹெட்ஃபோன் போட்டா தெளிவா கேட்கும். உங்க பழைய பேச்சை மாயா ஞாபகம் வச்சிருப்பாங்க.</small>
+<header>
+  <div class="wrap">
+    <div class="brandline">
+      <span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l4-7h5l3 7M10 10l-1-3H7m8 3l2-4h2"/></svg></span>
+      <span id="shop">குபேரா ஆட்டோஸ்</span>
+    </div>
+    <h1>வணக்கம்! நான் மாயா 👋</h1>
+    <p>ஷோரூமின் AI உதவியாளர். பைக், விலை, மாதத் தவணை, பழைய வண்டி மாற்றம் பற்றி கேளுங்கள், அல்லது ஓட்டிப் பார்க்க நேரம் புக் பண்ணுங்கள்.</p>
+  </div>
+  <svg class="hero-ride" id="heroRide" viewBox="0 0 220 120" aria-hidden="true"></svg>
+  <div class="road"></div>
+</header>
+
+<main>
+  <section class="card">
+    <form id="auth">
+      <h2>உள்நுழையுங்கள்</h2>
+      <input id="user" placeholder="பயனர் பெயர்" autocomplete="username" autocapitalize="none">
+      <input id="pw" type="password" placeholder="கடவுச்சொல்" autocomplete="current-password">
+      <button id="go" class="btn">உள்நுழைக</button>
+      <span class="hint">உள்நுழைவு வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்.</span>
+    </form>
+    <div id="who">உள்நுழைந்தவர்: <b id="me"></b> · <a id="logout">வெளியேறு</a></div>
+
+    <div class="stage" id="stage">
+      <div class="orb" id="orb"><span class="ring"></span><span class="ring"></span><span class="ring"></span><div class="face">ம</div></div>
+      <div class="who-name">மாயா</div>
+      <button id="call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="callLabel">பேசத் தொடங்குங்கள்</span></button>
+      <div id="status"></div>
+    </div>
+
+    <div class="chips" id="asks"></div>
+    <div id="log"></div>
+    <form id="type"><input id="text" placeholder="அல்லது இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button class="btn">அனுப்பு</button></form>
+  </section>
+
+  <div id="handoff">எங்கள் ஊழியரிடம் பேச: <b id="staff"></b><br><a id="dial">📞 இப்போ அழைக்க</a><a id="wa" target="_blank" rel="noopener">💬 வாட்ஸ்அப்</a></div>
+
+  <section class="card" id="mine"></section>
+
+  <section class="card">
+    <div class="row-head"><h2>எங்கள் வண்டிகள்</h2><span class="hint">தொட்டால் மாயாவிடம் கேட்கலாம்</span></div>
+    <div class="chips" id="types"></div>
+    <div class="bikes" id="bikes"></div>
+  </section>
+
+  <section class="card" id="gallery" hidden><h2>எங்கள் ஷோரூம்</h2><div class="photos" id="photos"></div></section>
+
+  <section class="card" id="quota"><div class="bar"><span></span></div><p></p></section>
+</main>
+
+<footer>
+  <div class="card">
+    <div>📍 <b id="addr"></b> · <a id="map" target="_blank" rel="noopener">வரைபடத்தில் பார்க்க</a></div>
+    <div>🕘 <span id="hours"></span></div>
+    <div>🎧 ஹெட்ஃபோன் போட்டா தெளிவா கேட்கும். உங்க பழைய பேச்சை மாயா ஞாபகம் வச்சிருப்பாங்க.</div>
+  </div>
+</footer>
 
 <script>
 // Mic -> 16 kHz PCM16 chunks (AudioWorklet); server -> 24 kHz PCM16 played back gaplessly.
@@ -66,17 +190,101 @@ const worklet = `class Mic extends AudioWorkletProcessor {
 registerProcessor('mic', Mic);`;
 
 const CONNECTED = 'இணைக்கப்பட்டது', RELOGIN = 'மீண்டும் உள்நுழையுங்கள்.';  // RELOGIN must match the server
+const ASKS = ['ஆக்டிவா விலை என்ன?', 'மாதத் தவணை எவ்வளவு வரும்?', 'பழைய வண்டிக்கு எவ்வளவு கிடைக்கும்?',
+  'டெஸ்ட் ரைடு புக் பண்ணணும்', 'காலேஜ் போக நல்ல பைக் எது?', 'மின்சார ஸ்கூட்டர் பத்தி சொல்லுங்க'];
+const TYPES = { scooter: 'ஸ்கூட்டர்', commuter: 'பைக்', sports: 'ஸ்போர்ட்ஸ்', cruiser: 'க்ரூஸர்', 'electric scooter': 'மின்சாரம்', moped: 'மொபெட்' };
 const id = localStorage.mayaId || (localStorage.mayaId = crypto.randomUUID());
 const $ = (s) => document.querySelector(s);
-let ws, micCtx, countdown, outCtx, stream, playAt = 0, sources = [], last = null;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+let ws, micCtx, countdown, outCtx, stream, playAt = 0, sources = [], last = null, queued = null, bikes = [];
+
+// --- Illustrations: simple side views drawn here, one per bike type ---
+const COLOURS = [['red', '#d83a3a'], ['maroon', '#8a2232'], ['wine', '#7b1f3a'], ['blue', '#2d6cdf'], ['cyan', '#1fb5c9'], ['mint', '#4fc9a6'],
+  ['green', '#2e9d5b'], ['black', '#2a2d31'], ['grey', '#7a8288'], ['gray', '#7a8288'], ['titanium', '#7a8288'], ['white', '#e9eef0'],
+  ['silver', '#b9c2c8'], ['yellow', '#f0c419'], ['orange', '#f08a24'], ['purple', '#7a4bc4'], ['hazel', '#a0703e'], ['military', '#4b5a3a'], ['brown', '#7a5236']];
+const paint = (name = '') => (COLOURS.find(([k]) => name.toLowerCase().includes(k)) || [0, '#13807a'])[1];
+const wheel = (x) => `<circle cx="${x}" cy="92" r="20" fill="#1d2326"/><circle cx="${x}" cy="92" r="11" fill="#c9d3d6"/><circle cx="${x}" cy="92" r="3.5" fill="#1d2326"/>`;
+function drawBike(type, c) {
+  const seat = '#24292d', metal = '#9aa6ab';
+  if (type === 'scooter' || type === 'electric scooter') return `<svg viewBox="0 0 220 120">${wheel(48)}${wheel(170)}
+    <path d="M40 78 Q44 52 74 52 L128 52 Q150 52 158 66 L176 78 Q182 84 176 86 L150 86 Q140 70 120 72 L86 74 Q72 74 68 86 L46 86 Q36 86 40 78Z" fill="${c}"/>
+    <path d="M150 64 L168 22 L176 22" stroke="${metal}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M160 30 Q176 34 178 64" stroke="${c}" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <rect x="78" y="42" width="52" height="11" rx="5.5" fill="${seat}"/><circle cx="181" cy="40" r="5" fill="#ffe08a"/>
+    ${type === 'electric scooter' ? '<path d="M104 58 l-8 12 h7 l-4 10 l11 -14 h-7 l5 -8z" fill="#fff"/>' : ''}</svg>`;
+  if (type === 'moped') return `<svg viewBox="0 0 220 120">${wheel(46)}${wheel(170)}
+    <path d="M46 92 L96 60 L150 60 L170 92" stroke="${c}" stroke-width="9" fill="none" stroke-linejoin="round"/>
+    <path d="M150 60 L164 24 L176 24" stroke="${metal}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <rect x="22" y="54" width="46" height="8" rx="3" fill="${metal}"/><rect x="74" y="48" width="40" height="10" rx="5" fill="${seat}"/>
+    <circle cx="110" cy="80" r="11" fill="${metal}"/><circle cx="178" cy="38" r="5" fill="#ffe08a"/></svg>`;
+  if (type === 'sports') return `<svg viewBox="0 0 220 120">${wheel(46)}${wheel(172)}
+    <path d="M30 70 L80 56 L104 40 L150 36 L184 58 L176 76 L134 82 L96 86 L64 80Z" fill="${c}"/>
+    <path d="M150 36 L168 30 L188 56Z" fill="#33393e"/><path d="M60 58 L98 48 L100 54 L64 64Z" fill="${seat}"/>
+    <path d="M52 84 L18 74" stroke="${metal}" stroke-width="6" stroke-linecap="round"/><circle cx="186" cy="60" r="4" fill="#ffe08a"/></svg>`;
+  if (type === 'cruiser') return `<svg viewBox="0 0 220 120">${wheel(48)}${wheel(170)}
+    <path d="M48 92 L92 70 L140 70 L170 92" stroke="#3b4146" stroke-width="7" fill="none"/>
+    <ellipse cx="124" cy="56" rx="30" ry="15" fill="${c}"/><path d="M60 56 Q72 46 96 52 L96 60 L62 62Z" fill="${seat}"/>
+    <path d="M150 48 L164 20 L182 18" stroke="${metal}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="170" cy="40" r="9" fill="#d9e2e5" stroke="${metal}" stroke-width="3"/><path d="M90 82 L22 86" stroke="${metal}" stroke-width="7" stroke-linecap="round"/>
+    <rect x="98" y="72" width="34" height="16" rx="4" fill="#5f686e"/></svg>`;
+  return `<svg viewBox="0 0 220 120">${wheel(46)}${wheel(172)}
+    <path d="M46 92 L88 66 L142 66 L172 92" stroke="#3b4146" stroke-width="6" fill="none"/>
+    <path d="M96 52 Q118 38 146 46 L150 60 L100 64Z" fill="${c}"/><path d="M58 56 L100 54 L100 62 L60 64Z" fill="${seat}"/>
+    <path d="M148 48 L164 22 L178 22" stroke="${metal}" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="168" cy="44" r="6" fill="#ffe08a"/>
+    <path d="M88 84 L26 80" stroke="${metal}" stroke-width="6" stroke-linecap="round"/><rect x="100" y="68" width="30" height="16" rx="4" fill="#5f686e"/></svg>`;
+}
+
+async function loadCatalog() {
+  const c = await (await fetch('/catalog')).json();
+  bikes = c.bikes;
+  $('#shop').textContent = c.name; $('#addr').textContent = c.address; $('#hours').textContent = c.hours;
+  $('#map').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.map)}`;
+  $('#heroRide').outerHTML = drawBike('scooter', '#f5a524').replace('<svg', '<svg class="hero-ride"');
+  if (c.photos.length) {  // real showroom photos: first one behind the header, all of them in the gallery
+    const url = (p) => `/photos/${encodeURIComponent(p)}`;
+    $('header').classList.add('photo');
+    $('header').style.backgroundImage = `linear-gradient(160deg, rgba(11,61,58,.92), rgba(11,61,58,.55)), url('${url(c.photos[0])}')`;
+    $('#photos').innerHTML = c.photos.map((p) => `<img src="${url(p)}" alt="${esc(c.name)}" loading="lazy">`).join('');
+    $('#gallery').hidden = false;
+  }
+  const kinds = ['', ...new Set(bikes.map((b) => b.type))];
+  $('#types').innerHTML = kinds.map((k) => `<button class="chip${k ? '' : ' on'}" data-k="${esc(k)}">${k ? esc(TYPES[k] || k) : 'எல்லாம்'}</button>`).join('');
+  $('#types').onclick = (e) => {
+    const k = e.target.dataset?.k; if (k === undefined) return;
+    [...$('#types').children].forEach((b) => b.classList.toggle('on', b === e.target)); showBikes(k);
+  };
+  showBikes('');
+}
+
+function showBikes(kind) {
+  $('#bikes').innerHTML = bikes.filter((b) => !kind || b.type === kind).map((b) => `<button class="bike" data-n="${esc(b.name)}">
+    ${drawBike(b.type, paint(b.colours[0]))}<div class="n">${esc(b.name)}</div><div class="t">${esc(TYPES[b.type] || b.type)}</div>
+    <div class="p">${rupees(b.from)} முதல் (ஆன்-ரோடு)</div>
+    <div class="c">${b.colours.slice(0, 5).map((c) => `<i title="${esc(c)}" style="background:${paint(c)}"></i>`).join('')}</div></button>`).join('');
+}
+$('#bikes').onclick = (e) => { const b = e.target.closest('.bike'); if (b) ask(`${b.dataset.n} பத்தி சொல்லுங்க`); };
+
+$('#asks').innerHTML = ASKS.map((a) => `<button class="chip">${esc(a)}</button>`).join('');
+$('#asks').onclick = (e) => { if (e.target.classList.contains('chip')) ask(e.target.textContent); };
+
+// Ask Maya something by text: during a call it goes straight in; otherwise the call starts and it is sent once connected.
+function ask(text) {
+  if ($('#call').style.display === 'none') { $('#status').textContent = 'முதலில் உள்நுழையுங்கள்.'; return; }
+  if (ws?.readyState === 1) { ws.send(JSON.stringify({ text })); say('caller', text); last = null; return; }
+  queued = text; if (!ws) startCall();
+}
 
 function say(who, text) {
-  if (last && last.who === who) { last.el.textContent += text; return; }
-  const el = document.createElement('div');
-  el.className = `msg ${who}`; el.textContent = text;
-  $('#log').append(el); last = { who, el };
-  el.scrollIntoView({ block: 'end' });
+  if (last && last.who === who) { last.el.textContent += text; } else {
+    const el = document.createElement('div');
+    el.className = `msg ${who}`; el.textContent = text;
+    $('#log').append(el); last = { who, el };
+  }
+  $('#log').scrollTop = $('#log').scrollHeight;
 }
+
+function speaking() { $('#orb').classList.toggle('speaking', sources.length > 0); }
 
 function play(buf) {
   const pcm = new Int16Array(buf), f = new Float32Array(pcm.length);
@@ -84,7 +292,8 @@ function play(buf) {
   const b = outCtx.createBuffer(1, f.length, 24000); b.copyToChannel(f, 0);
   const src = outCtx.createBufferSource(); src.buffer = b; src.connect(outCtx.destination);
   playAt = Math.max(playAt, outCtx.currentTime + 0.05); src.start(playAt); playAt += b.duration;
-  sources.push(src); src.onended = () => (sources = sources.filter((s) => s !== src));
+  sources.push(src); src.onended = () => { sources = sources.filter((s) => s !== src); speaking(); };
+  speaking();
 }
 
 async function loadQuota() {
@@ -92,6 +301,7 @@ async function loadQuota() {
   const q = await (await fetch(`/quota?id=${id}`, { headers })).json();
   if (q.locked) delete localStorage.mayaToken;  // missing or expired login
   $('#auth').style.display = q.locked ? 'flex' : 'none';
+  $('#stage').style.display = q.locked ? 'none' : '';
   $('#call').style.display = q.locked ? 'none' : '';
   $('#who').style.display = q.username ? 'block' : 'none';
   $('#me').textContent = q.username || '';
@@ -112,29 +322,29 @@ function startCountdown(seconds) {
   tick(); countdown = setInterval(tick, 1000);
 }
 
+const tamilDate = (d) => new Date(`${d}T00:00`).toLocaleDateString('ta-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+
 async function loadMine() {
   const m = await (await fetch('/mine', { headers: { Authorization: `Bearer ${localStorage.mayaToken}` } })).json();
   if (m.error) return;
   const list = (title, items, line) => items.length
-    ? `<h3>${title}</h3><ul>${items.map(i => `<li>${line(i)}</li>`).join('')}</ul>` : '';
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const html = list('உங்கள் ஓட்டிப் பார்க்கும் நேரங்கள்', m.test_rides, (r) => `${esc(r.bike)}: ${esc(tamilDate(r.date))}, ${esc(r.slot)} மணிக்கு`)
-    + list('ஷோரூமிலிருந்து உங்களை அழைக்க', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
-    + list('ஸ்டாக் வந்ததும் சொல்ல', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
+    ? `<h3>${title}</h3><ul>${items.map((i) => `<li>${line(i)}</li>`).join('')}</ul>` : '';
+  const html = list('🏍️ உங்கள் ஓட்டிப் பார்க்கும் நேரங்கள்', m.test_rides, (r) => `<b>${esc(r.bike)}</b> · ${esc(tamilDate(r.date))}, ${esc(r.slot)} மணிக்கு`)
+    + list('📞 ஷோரூமிலிருந்து உங்களை அழைக்க', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` · ${esc(c.preferred_time)}` : ''}`)
+    + list('🔔 ஸ்டாக் வந்ததும் சொல்ல', m.waitlist, (w) => `<b>${esc(w.bike)}</b>${w.colour ? ` · ${esc(w.colour)}` : ''}`);
   $('#mine').innerHTML = html;
   $('#mine').style.display = html ? 'block' : 'none';
 }
-
-const tamilDate = (d) => new Date(`${d}T00:00`).toLocaleDateString('ta-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function showHandoff(phone) {
   $('#staff').textContent = phone;
   $('#dial').href = `tel:${phone.replace(/[^\d+]/g, '')}`;
   $('#wa').href = `https://wa.me/${phone.replace(/\D/g, '')}`;
   $('#handoff').style.display = 'block';
+  $('#handoff').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; }
+function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; speaking(); }
 
 async function start() {
   stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -147,7 +357,9 @@ async function start() {
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     if (localStorage.mayaToken) ws.send(JSON.stringify({ token: localStorage.mayaToken }));  // first message, never in the URL
-    $('#status').textContent = CONNECTED; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data); };
+    $('#status').textContent = CONNECTED; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data);
+    if (queued) { const t = queued; queued = null; ws.send(JSON.stringify({ text: t })); say('caller', t); last = null; }
+  };
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data);
     const m = JSON.parse(e.data);
@@ -165,7 +377,7 @@ async function start() {
     }
   };
   ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !note.startsWith(CONNECTED)) $('#status').textContent = note; };
-  $('#call').textContent = 'அழைப்பை முடி'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
+  $('#callLabel').textContent = 'அழைப்பை முடி'; $('#call').classList.add('live'); $('#orb').classList.add('live'); $('#type').style.display = 'flex';
 }
 
 function stop() {
@@ -173,28 +385,34 @@ function stop() {
   ws.close(); ws = null; clearInterval(countdown);
   setTimeout(loadQuota, 1500);  // the server books the call's minutes as it closes
   stream?.getTracks().forEach((t) => t.stop()); micCtx?.close(); outCtx?.close();
-  sources = []; playAt = 0;
-  $('#status').textContent = 'அழைப்பு முடிந்தது'; $('#call').textContent = 'அழைப்பைத் தொடங்கு'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
+  sources = []; playAt = 0; speaking();
+  $('#status').textContent = 'அழைப்பு முடிந்தது'; $('#callLabel').textContent = 'பேசத் தொடங்குங்கள்';
+  $('#call').classList.remove('live'); $('#orb').classList.remove('live'); $('#type').style.display = 'none';
 }
+
+const startCall = () => start().catch((e) => {
+  ws = null;
+  $('#status').textContent = e.name === 'NotAllowedError'
+    ? 'மைக் அனுமதி தரப்படவில்லை. உலாவி அமைப்பில் மைக்கை அனுமதியுங்கள்.' : 'மைக் வேலை செய்யவில்லை. மீண்டும் முயற்சி பண்ணுங்கள்.';
+});
 
 $('#auth').onsubmit = async (e) => {
   e.preventDefault();
   const body = { username: $('#user').value, password: $('#pw').value };
   const r = await (await fetch('/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
-  if (r.error) { $('#status').textContent = r.error; return; }
+  if (r.error) { $('#status').textContent = r.error; alert(r.error); return; }
   localStorage.mayaToken = r.token; $('#pw').value = ''; $('#status').textContent = '';
   loadQuota();
 };
 $('#logout').onclick = () => { delete localStorage.mayaToken; stop(); $('#mine').style.display = 'none'; loadQuota(); };
-loadQuota();
-$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.name === 'NotAllowedError'
-  ? 'மைக் அனுமதி தரப்படவில்லை. உலாவி அமைப்பில் மைக்கை அனுமதியுங்கள்.' : 'மைக் வேலை செய்யவில்லை. மீண்டும் முயற்சி பண்ணுங்கள்.')));
+$('#call').onclick = () => (ws ? stop() : startCall());
 $('#type').onsubmit = (e) => {
   e.preventDefault();
   const t = $('#text').value.trim(); if (!t || !ws) return;
   ws.send(JSON.stringify({ text: t })); say('caller', t); last = null; $('#text').value = '';
 };
+loadQuota(); loadCatalog();
 </script>
 </body>
 </html>

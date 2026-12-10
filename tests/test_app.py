@@ -94,5 +94,11 @@ def test_owner_creates_logins_and_calls_need_one(monkeypatch):
         assert ws.receive_json() == {"type": "busy", "data": "மீண்டும் உள்நுழையுங்கள்."}
 
 
+def test_catalog_lists_bikes_with_on_road_price():
+    c = client.get("/catalog").json()
+    activa = next(b for b in c["bikes"] if b["name"] == "Honda Activa")
+    assert c["name"] and isinstance(c["photos"], list) and activa["from"] > 79000 and "Rebel Red" not in activa["colours"]  # out of stock colours hidden
+
+
 def test_leads_requires_password():
     assert client.get("/leads").status_code == 401

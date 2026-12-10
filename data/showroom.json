@@ -6,6 +6,8 @@
     "city": "Coimbatore",
     "address": "409-B, Kurichi Main Road (Pollachi Main Road), near Kurichi Pirivu bus stop, G K Square, Kurichi, Coimbatore",
     "hours": "Monday to Saturday 9:30 AM to 8 PM, Sunday 10 AM to 2 PM",
+    "address_tamil": "409-B, குறிச்சி மெயின் ரோடு (பொள்ளாச்சி மெயின் ரோடு), குறிச்சி பிரிவு பஸ் நிறுத்தம் அருகில், ஜி.கே. ஸ்கொயர், குறிச்சி, கோயம்புத்தூர்",
+    "hours_tamil": "திங்கள் – சனி: காலை 9:30 – இரவு 8 · ஞாயிறு: காலை 10 – மதியம் 2",
     "test_ride_slots": ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00", "18:00"],
     "loan_interest_rate_pct": 9.5,
     "rto_insurance_pct": 12,
