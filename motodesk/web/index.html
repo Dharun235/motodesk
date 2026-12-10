@@ -7,11 +7,17 @@
 <title>மாயாவிடம் பேசுங்கள்</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Catamaran:wght@700;800&family=Noto+Sans+Tamil:wght@400;600;800&display=swap" rel="stylesheet">
 <script type="importmap">{ "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <style>
+  /* VOICE everyday, a family showroom's phone line
+     IDEA a showroom floor at night: one scooter on a lit turntable, a gold call button like a shop bell
+     PICTURE the 3D turntable, full width, shrinking during a call so the chat has room
+     COLOUR espresso ground, cream ink, brass gold leading, warm brown surfaces
+     TYPE Catamaran (Tamil display) + Noto Sans Tamil
+     LAYOUT phone: header, turntable, greeting, chat feed, call dock at the bottom; wider screens keep the same column */
   :root { --ink: #f6ead6; --muted: #bfa98a; --gold: #e2b45c; --gold2: #b8863b; --card: rgba(255,240,215,.07); --line: rgba(226,180,92,.22); }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -24,15 +30,15 @@
   /* header: monogram + name on the left, minutes / logout / map on the right */
   .top { display: flex; align-items: center; gap: 10px; }
   .mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; color: #24180f;
-    background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); box-shadow: 0 6px 16px rgba(226,180,92,.25); }
+    background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); }
   .brand { flex: 1; line-height: 1.2; min-width: 0; }
   #shop, .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #shop { display: block; font-weight: 800; font-size: 1rem; color: var(--gold); letter-spacing: .2px; }
-  .where { display: block; font-size: .72rem; color: var(--muted); }
-  .icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--card); color: var(--muted); text-decoration: none; }
+  #shop { display: block; font-family: Catamaran, 'Noto Sans Tamil', sans-serif; font-weight: 800; font-size: 1.1rem; color: var(--gold); letter-spacing: .2px; }
+  .where { display: block; font-size: 13px; color: var(--muted); }
+  .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--card); color: var(--muted); text-decoration: none; }
   .icon svg { width: 18px; height: 18px; }
   #who { display: none; align-items: center; gap: 8px; }
-  .pill { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 11px; font-size: .75rem; color: var(--gold); white-space: nowrap; }
+  .pill { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; font-size: 13px; color: var(--gold); white-space: nowrap; }
 
   /* hero: the turntable with the greeting laid over its foot */
   .hero { position: relative; margin: 6px -18px 0; }
@@ -43,14 +49,13 @@
   #scene .fallback { position: absolute; inset: 0; display: none; place-items: center; }
   #scene .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(226,180,92,.45), transparent 70%); }
   .caption { text-align: center; margin-top: 2px; padding: 0 18px; }
-  #status { font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; min-height: 1.5em; letter-spacing: .2px; }
-  .sub { font-size: .8rem; color: var(--muted); margin-top: 2px; white-space: nowrap; }
-  .sub::before, .sub::after { content: ''; display: inline-block; width: 14px; height: 1px; background: var(--line); vertical-align: middle; margin: 0 8px; }
+  #status { font-family: Catamaran, 'Noto Sans Tamil', sans-serif; font-size: clamp(1.6rem, 7vw, 2.1rem); line-height: 1.15; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; min-height: 1.5em; letter-spacing: .2px; }
+  .sub { font-size: 14px; color: var(--muted); margin-top: 4px; }
 
   /* login */
   #auth { display: none; flex-direction: column; gap: 10px; margin: 18px 0 0; padding: 18px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); }
-  #auth .hint { text-align: center; color: var(--muted); font-size: .8rem; }
-  input { flex: 1; min-width: 0; padding: 13px 16px; border-radius: 14px; font: inherit; color: var(--ink); background: rgba(0,0,0,.25); border: 1px solid var(--line); outline: 2px solid transparent; }
+  #auth .hint { text-align: center; color: var(--muted); font-size: 14px; }
+  input { flex: 1; min-width: 0; padding: 13px 16px; border-radius: 14px; font: inherit; font-size: 16px; color: var(--ink); background: rgba(0,0,0,.25); border: 1px solid var(--line); outline: 2px solid transparent; }
   input:focus { outline-color: var(--gold); }
   ::placeholder { color: var(--muted); }
   .go { border-radius: 14px; padding: 13px 18px; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; font-weight: 800; }
@@ -61,30 +66,30 @@
     mask-image: linear-gradient(transparent, #000 14px); -webkit-mask-image: linear-gradient(transparent, #000 14px); }
   #log { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
   #log:empty { display: none; }
-  .msg { padding: 9px 14px; border-radius: 18px; max-width: 86%; line-height: 1.5; font-size: .93rem; animation: in .25s ease-out; }
+  .msg { padding: 9px 14px; border-radius: 18px; max-width: 86%; line-height: 1.5; font-size: 1rem; animation: in .25s ease-out; }
   @keyframes in { from { opacity: 0; transform: translateY(6px); } }
   .maya { background: rgba(255,240,215,.08); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 6px; }
   .caller { background: linear-gradient(140deg, var(--gold), var(--gold2)); color: #24180f; align-self: flex-end; border-bottom-right-radius: 6px; }
   #type { display: none; gap: 8px; margin-top: 8px; }
 
   .card { border: 1px solid var(--line); background: var(--card); border-radius: 20px; padding: 14px 16px; }
-  #mine { display: none; font-size: .9rem; }
-  #mine h3 { margin: 0 0 4px; font-size: .78rem; color: var(--gold); font-weight: 600; letter-spacing: .3px; }
+  #mine { display: none; font-size: 15px; }
+  #mine h3 { margin: 0 0 4px; font-size: 13px; color: var(--gold); font-weight: 600; }
   #mine ul { list-style: none; margin: 0 0 10px; padding: 0; }
   #mine ul:last-child { margin-bottom: 0; }
   #mine li { padding: 3px 0; }
-  #handoff { display: none; text-align: center; font-size: .9rem; }
-  #handoff b { display: block; font-size: 1.15rem; color: var(--gold); margin-top: 2px; letter-spacing: .5px; }
+  #handoff { display: none; text-align: center; font-size: 15px; }
+  #handoff b { display: block; font-family: Catamaran, sans-serif; font-size: 1.4rem; color: var(--gold); margin-top: 2px; letter-spacing: .5px; }
   #handoff .btns { display: flex; gap: 8px; margin-top: 12px; }
-  #handoff a { flex: 1; padding: 11px 0; border-radius: 14px; text-decoration: none; font-weight: 800; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; }
+  #handoff a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border-radius: 14px; text-decoration: none; font-weight: 800; background: linear-gradient(140deg, #f7d58a, var(--gold) 50%, var(--gold2)); color: #24180f; }
   #handoff a + a { background: #25d366; color: #fff; }
 
   .dock { padding-top: 10px; text-align: center; }
   .controls { position: relative; display: flex; justify-content: center; align-items: center; height: 124px; }
   #call { position: relative; z-index: 1; width: 82px; height: 82px; border-radius: 50%; color: #2a1b0f; display: grid; place-items: center;
-    background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 14px 34px rgba(226,180,92,.35); transition: transform .15s, background .3s; }
+    background: linear-gradient(140deg, #f7d58a, var(--gold) 45%, var(--gold2)); box-shadow: 0 6px 16px rgba(0,0,0,.35); transition: transform .15s, background .3s; }
   #call:active { transform: scale(.94); }
-  #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(0,0,0,.45); }
+  #call.live { color: #f6ead6; background: linear-gradient(140deg, #8a5a33, #5c3a20); box-shadow: 0 0 0 3px var(--gold), 0 6px 16px rgba(0,0,0,.35); }
   #call svg { width: 32px; height: 32px; }
   #call .end { display: none; } #call.live .mic { display: none; } #call.live .end { display: block; }
   .ring { position: absolute; left: 50%; top: 50%; width: 82px; height: 82px; margin: -41px 0 0 -41px; border-radius: 50%; pointer-events: none;
@@ -93,14 +98,16 @@
   .r2 { border-width: 2px; border-color: rgba(226,180,92,.6); box-shadow: 0 0 24px rgba(226,180,92,.3); }
   #kbd { position: absolute; right: 8px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: none; place-items: center; }
   #kbd svg { width: 21px; height: 21px; }
-  #callLabel { color: var(--muted); font-size: .85rem; letter-spacing: .2px; }
+  #callLabel { color: var(--muted); font-size: 14px; }
+  @media (max-width: 380px) { .mark { display: none; } .top, #who { gap: 6px; } #shop { font-size: .95rem; } .icon { width: 40px; height: 40px; } .pill { padding: 6px 9px; } }  /* small phones: keep the shop name whole */
+  #call:focus-visible, .icon:focus-visible, #kbd:focus-visible, .go:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 </style>
 </head>
 <body>
 <div class="app">
   <header class="top">
     <div class="mark">கு</div>
-    <div class="brand"><span id="shop">குபேரா ஆட்டோஸ்</span><span class="where">குறிச்சி · கோயம்புத்தூர்</span></div>
+    <div class="brand"><span id="shop">குபேரா ஆட்டோஸ்</span><span class="where">குறிச்சி, கோயம்புத்தூர்</span></div>
     <div id="who"><span class="pill" id="left"></span>
       <button id="logout" class="icon" title="வெளியேறு" aria-label="வெளியேறு"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></div>
     <a id="map" class="icon" target="_blank" rel="noopener" title="ஷோரூம் வழி" aria-label="ஷோரூம் வழி"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></a>
@@ -108,7 +115,7 @@
 
   <section class="hero">
     <div id="scene"><div class="fallback"><i></i></div></div>
-    <div class="caption"><div id="status">வணக்கம்! நான் மாயா</div><div class="sub">பைக் · விலை · தவணை · டெஸ்ட் ரைடு</div></div>
+    <div class="caption"><div id="status">வணக்கம்! நான் மாயா</div><div class="sub">விலை, தவணை, டெஸ்ட் ரைடு எதுவானாலும் கேளுங்கள்</div></div>
   </section>
 
   <form id="auth">
@@ -122,7 +129,7 @@
     <div class="feed">
       <div class="card" id="mine"></div>
       <div id="log"></div>
-      <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச<b id="staff"></b><div class="btns"><a id="dial">📞 அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div></div>
+      <div class="card" id="handoff">ஷோரூம் ஊழியரிடம் நேரடியாகப் பேச<b id="staff"></b><div class="btns"><a id="dial"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div></div>
     </div>
     <form id="type"><input id="text" placeholder="இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button class="go">அனுப்பு</button></form>
     <div class="dock">
@@ -169,14 +176,14 @@ function meter(an) {
 }
 // Maya's voice ring: gold rings around the call button swell with whoever is talking.
 (function ring() {
-  const r1 = $('.r1'), r2 = $('.r2'), box = $('.controls'), app = $('.app'); let v = 0, t = 0;
+  const r1 = $('.r1'), r2 = $('.r2'), box = $('.controls'), app = $('.app'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let v = 0, t = 0;
   (function frame() {
     t += 1 / 60; const live = !!ws;
     v += (Math.min(live ? window.maya.level() : 0, 0.2) - v) * 0.25;  // capped so rings stay clear of the text
-    const breathe = live ? 0.04 * Math.sin(t * 2.2) : 0;
+    const breathe = live && !calm ? 0.04 * Math.sin(t * 2.2) : 0;
     box.classList.toggle('on', live); app.classList.toggle('incall', live);
-    r1.style.transform = `scale(${1.12 + breathe + v * 2})`;
-    r2.style.transform = `scale(${1.3 + breathe * 1.5 + v * 3.4})`;
+    r1.style.transform = `scale(${1.1 + breathe + v * 1.2})`;
+    r2.style.transform = `scale(${1.22 + breathe * 1.2 + v * 1.6})`;
     r1.style.borderColor = window.maya.state === 'speaking' ? '#f0c860' : 'var(--gold)';
     requestAnimationFrame(frame);
   })();
@@ -217,8 +224,8 @@ async function loadQuota() {
   $('#call').style.display = q.locked ? 'none' : '';
   $('#who').style.display = q.locked ? 'none' : 'flex';
   $('#logout').style.display = q.username ? '' : 'none';
-  $('#left').textContent = `${q.my_minutes_left} நிமி மீதம்`;
-  $('#left').title = `${q.calls_left} அழைப்புகள் மீதம்`;
+  $('#left').textContent = `${q.my_minutes_left} நிமி`;
+  $('#left').title = `${q.my_minutes_left} நிமிடம், ${q.calls_left} அழைப்புகள் மீதம்`;
   if (!ws) $('#status').textContent = q.locked ? 'வணக்கம்!' : q.username ? `வணக்கம், ${q.username}!` : 'வணக்கம்! நான் மாயா';
   if (q.username) loadMine();
 }
@@ -238,9 +245,9 @@ async function loadMine() {
   const m = await (await fetch('/mine', { headers: { Authorization: `Bearer ${localStorage.mayaToken}` } })).json();
   if (m.error) return;
   const list = (title, items, line) => items.length ? `<h3>${title}</h3><ul>${items.map((i) => `<li>${line(i)}</li>`).join('')}</ul>` : '';
-  const html = list('🏍️ டெஸ்ட் ரைடு', m.test_rides, (r) => `<b>${esc(r.bike)}</b> · ${esc(tamilDate(r.date))}, ${esc(r.slot)}`)
-    + list('📞 உங்களை அழைப்போம்', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` · ${esc(c.preferred_time)}` : ''}`)
-    + list('🔔 ஸ்டாக் வந்ததும் சொல்வோம்', m.waitlist, (w) => `<b>${esc(w.bike)}</b>${w.colour ? ` · ${esc(w.colour)}` : ''}`);
+  const html = list('டெஸ்ட் ரைடு', m.test_rides, (r) => `<b>${esc(r.bike)}</b>, ${esc(tamilDate(r.date))}, ${esc(r.slot)}`)
+    + list('உங்களை அழைப்போம்', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? `, ${esc(c.preferred_time)}` : ''}`)
+    + list('ஸ்டாக் வந்ததும் சொல்வோம்', m.waitlist, (w) => `<b>${esc(w.bike)}</b>${w.colour ? `, ${esc(w.colour)}` : ''}`);
   $('#mine').innerHTML = html;
   $('#mine').style.display = html ? 'block' : 'none';
 }
@@ -431,9 +438,10 @@ new ResizeObserver(resize).observe(box); resize();
 
 const clock = new THREE.Clock();
 let angle = 0.6;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;  // respect the phone's reduce-motion setting
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  angle += dt * (window.maya?.state === 'speaking' ? 0.5 : 0.28);  // a touch faster while Maya talks
+  if (!still) angle += dt * (window.maya?.state === 'speaking' ? 0.5 : 0.28);  // a touch faster while Maya talks
   spin.rotation.y = angle;
   renderer.render(scene, camera);
 });
