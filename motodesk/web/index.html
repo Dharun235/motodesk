@@ -21,6 +21,11 @@
   #auth input { padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
   #auth button { padding: 10px; border: 0; border-radius: 8px; background: #0a7d32; color: #fff; font-size: 1rem; }
   #auth a, #who a { color: #0a7d32; cursor: pointer; }
+  #handoff { display: none; margin: 16px 0; padding: 12px; border: 1px solid #0a7d32; border-radius: 12px; background: #f0f8f2; }
+  #handoff a { display: inline-block; margin: 8px 8px 0 0; padding: 10px 18px; border-radius: 999px; background: #0a7d32; color: #fff; text-decoration: none; }
+  #mine { display: none; margin: 16px 0; }
+  #mine h3 { margin: 12px 0 4px; font-size: 1rem; }
+  #mine ul { margin: 0; padding-left: 20px; }
   #who { display: none; margin-bottom: 12px; color: #555; }
   #quota { margin-top: 16px; font-size: .9rem; color: #555; }
   #quota .bar { height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
@@ -40,6 +45,8 @@
 </form>
 <div id="who">Logged in as <b id="me"></b> · <a id="logout">Log out</a></div>
 <button id="call">Start call</button><span id="status"></span>
+<div id="handoff">Talk to our staff: <b id="staff"></b><br><a id="dial">Call now</a><a id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
+<div id="mine"></div>
 <div id="quota"><div class="bar"><span></span></div><p></p></div>
 <form id="type"><input id="text" placeholder="Or type a message" autocomplete="off"><button>Send</button></form>
 <div id="log"></div>
@@ -87,6 +94,7 @@ async function loadQuota() {
   $('#call').style.display = q.locked ? 'none' : '';
   $('#who').style.display = q.username ? 'block' : 'none';
   $('#me').textContent = q.username || '';
+  if (q.username) loadMine();
   const reset = new Date(q.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   $('#quota .bar span').style.width = `${q.my_percent_left}%`;
   $('#quota').classList.toggle('low', q.my_percent_left < 20);
@@ -101,6 +109,26 @@ function startCountdown(seconds) {
     $('#status').textContent = `Connected · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
   };
   tick(); countdown = setInterval(tick, 1000);
+}
+
+async function loadMine() {
+  const m = await (await fetch('/mine', { headers: { Authorization: `Bearer ${localStorage.mayaToken}` } })).json();
+  if (m.error) return;
+  const list = (title, items, line) => items.length
+    ? `<h3>${title}</h3><ul>${items.map(i => `<li>${line(i)}</li>`).join('')}</ul>` : '';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const html = list('Your test rides', m.test_rides, (r) => `${esc(r.bike)}: ${esc(r.date)} at ${esc(r.slot)}`)
+    + list('Callbacks you asked for', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
+    + list('Waiting for stock', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
+  $('#mine').innerHTML = html;
+  $('#mine').style.display = html ? 'block' : 'none';
+}
+
+function showHandoff(phone) {
+  $('#staff').textContent = phone;
+  $('#dial').href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+  $('#wa').href = `https://wa.me/${phone.replace(/\D/g, '')}`;
+  $('#handoff').style.display = 'block';
 }
 
 function stopPlayback() { sources.forEach((s) => s.stop()); sources = []; playAt = 0; }
@@ -128,7 +156,10 @@ async function start() {
       if (m.data === 'Please log in again.') { delete localStorage.mayaToken; loadQuota(); }
     }
     else if (m.type === 'limit') startCountdown(m.data);
-    else if (m.type === 'end') setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+    else if (m.type === 'end') {
+      if (m.data?.action === 'transfer' && m.data.phone) showHandoff(m.data.phone);
+      setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+    }
   };
   ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !note.startsWith('Connected')) $('#status').textContent = note; };
   $('#call').textContent = 'End call'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
@@ -152,7 +183,7 @@ $('#auth').onsubmit = async (e) => {
   localStorage.mayaToken = r.token; $('#pw').value = ''; $('#status').textContent = '';
   loadQuota();
 };
-$('#logout').onclick = () => { delete localStorage.mayaToken; stop(); loadQuota(); };
+$('#logout').onclick = () => { delete localStorage.mayaToken; stop(); $('#mine').style.display = 'none'; loadQuota(); };
 loadQuota();
 $('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.message)));
 $('#type').onsubmit = (e) => {

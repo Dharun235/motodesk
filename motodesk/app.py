@@ -26,9 +26,11 @@ from twilio.request_validator import RequestValidator  # noqa: E402
 
 from motodesk import accounts, audio, sheets  # noqa: E402
 from motodesk.agent import MAX_CALL_SECONDS, Call  # noqa: E402
-from motodesk.store import SHOWROOM, rows  # noqa: E402
+from motodesk.store import BIKES, SHOWROOM, rows  # noqa: E402
+from motodesk.tools import _today  # noqa: E402
 
 STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
+BIKE_NAMES = {b["id"]: f"{b['brand']} {b['model']}" for b in BIKES}
 HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: welcome to {SHOWROOM['name']}, "
          "you are Maya, the AI assistant, and ask which bike they are looking for.]")
 PAGE = Path(__file__).parent / "web" / "index.html"
@@ -70,6 +72,20 @@ def _attempt(request: Request, ok: bool) -> bool:
         return False
     login_failures[key] += not ok
     return ok
+
+
+@app.get("/mine")
+def mine(request: Request) -> dict:
+    """The logged-in user's upcoming test rides, callback requests and waitlist entries, for the page."""
+    if not (username := bearer(request)):
+        return {"error": "Please log in."}
+    who = f"user:{username}"
+    rides = [{"date": r["date"], "slot": r["slot"], "bike": BIKE_NAMES.get(r["bike_id"], r["bike_id"])}
+             for r in rows("SELECT date, slot, bike_id FROM test_rides WHERE phone=? AND date>=? ORDER BY date, slot", who, _today())]
+    return {"test_rides": rides,
+            "callbacks": rows("SELECT ts, reason, preferred_time FROM callbacks WHERE phone=? ORDER BY id DESC LIMIT 5", who),
+            "waitlist": [{"bike": BIKE_NAMES.get(w["bike_id"], w["bike_id"]), "colour": w["colour"]}
+                         for w in rows("SELECT bike_id, colour FROM waitlist WHERE phone=? ORDER BY id DESC", who)]}
 
 
 @app.post("/login")

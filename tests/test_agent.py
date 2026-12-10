@@ -39,7 +39,7 @@ class FakeSession:
         self.sent.append(("tool", [r.response["result"] for r in function_responses]))
 
 
-def run_call(monkeypatch, script, actions):
+def run_call(monkeypatch, script, actions, phone="+911234"):
     session = FakeSession(script)
 
     class Ctx:
@@ -57,7 +57,7 @@ def run_call(monkeypatch, script, actions):
         events.append((kind, data))
 
     async def main():
-        async with agent.Call("+911234", emit) as call:
+        async with agent.Call(phone, emit) as call:
             await actions(call)
             await asyncio.sleep(0.05)
 
@@ -92,6 +92,15 @@ def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
     _, sent = run_call(monkeypatch, script, lambda call: call.say("hi"))
     results = [r for kind, r in sent if kind == "tool"]
     assert "error" in results[0][0] and "error" in results[1][0]
+
+
+def test_web_transfer_hands_staff_number_to_page(monkeypatch):
+    monkeypatch.setenv("STAFF_PHONE", "+919800000000")
+    script = [[tool_call("transfer_to_staff", reason="discount"), content(turn_complete=True)],
+              [content(output_transcription=NS(text="A button will appear.")), content(turn_complete=True)]]
+    events, sent = run_call(monkeypatch, script, lambda call: call.say("hi"), phone="user:amma")
+    assert "Web call" in [r for kind, r in sent if kind == "tool"][0][0]["say"]
+    assert events[-1] == ("end", {"action": "transfer", "reason": "discount", "phone": "+919800000000"})
 
 
 def test_interruption_clears_playback(monkeypatch):

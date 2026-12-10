@@ -48,7 +48,7 @@ What you know and do:
 - If a bike or colour is out of stock, offer notify_when_in_stock.
 - Steer gently toward a test ride. Read back name, bike, date, and time and get a clear yes before book_test_ride (set caller_confirmed only then). Resolve "tomorrow" or "Saturday" from today's date. Use my_test_rides, change_test_ride, or cancel_test_ride when they want to check or change one, and confirm the same way.
 - After a booking or a price discussion on a phone call, offer to text the details; call send_sms only if they agree.
-- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: on a phone call try transfer_to_staff; otherwise, or if it fails, use request_callback. On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
+- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer. On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
 - When the caller is done, say a warm goodbye and call end_call.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
 
@@ -173,10 +173,13 @@ class Call:
     def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself; they take effect after Maya's current turn is spoken."""
         if name == "transfer_to_staff":
-            if not (os.environ.get("STAFF_PHONE") and self.phone.startswith("+")):
-                return {"error": "Live transfer is not available on this call. Offer request_callback instead."}
-            self.pending = {"action": "transfer", "reason": args.get("reason", "")}
-            return {"ok": True, "say": "Tell the caller you are connecting them to a salesperson now."}
+            if not (staff := os.environ.get("STAFF_PHONE")):
+                return {"error": "No staff number is set up. Offer request_callback instead."}
+            self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}
+            if self.phone.startswith("+"):  # phone line: Twilio dials the salesperson into this call
+                return {"ok": True, "say": "Tell the caller you are connecting them to a salesperson now."}
+            return {"ok": True, "say": "Web call: say you will end this call now and a button will appear on their screen "
+                                       "to call the showroom staff directly. Then stop talking."}
         self.pending = {"action": "end"}
         return {"ok": True, "say": "Say a short goodbye."}
 

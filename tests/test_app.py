@@ -87,6 +87,8 @@ def test_owner_creates_logins_and_calls_need_one(monkeypatch):
     tok = client.post("/login", json={"username": "amma", "password": "secret1"}).json()["token"]
     q = client.get("/quota", headers={"Authorization": f"Bearer {tok}"}).json()
     assert q["locked"] is False and q["username"] == "amma"
+    assert client.get("/mine", headers={"Authorization": f"Bearer {tok}"}).json() == {"test_rides": [], "callbacks": [], "waitlist": []}
+    assert client.get("/mine").json() == {"error": "Please log in."}
     with client.websocket_connect("/talk?id=x") as ws:
         ws.send_text('{"token": "forged.1.abc"}')
         assert ws.receive_json() == {"type": "busy", "data": "Please log in again."}

@@ -19,6 +19,8 @@ services:
         sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
+      - key: STAFF_PHONE
+        sync: false
       - key: REQUIRE_LOGIN
         value: "1"
       - key: SESSION_SECRET
