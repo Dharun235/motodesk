@@ -24,6 +24,7 @@ Rules for any human or AI agent writing code in this repo.
 - `motodesk/agent.py`  One call: Gemini Live session, interruptions, tool dispatch, end/transfer.
 - `motodesk/memory.py` Post-call summaries = caller memory.
 - `motodesk/audio.py`  mu-law / resampling for the phone line.
+- `motodesk/eval.py`   Scripted calls against the real model (`uv run motodesk-eval`).
 - `motodesk/tools.py`  Tool schemas and implementations.
 - `motodesk/store.py`  Showroom data + SQLite (calls, test rides).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.

@@ -1,4 +1,4 @@
-"""Showroom data (read-only JSON) and call records (SQLite: call summaries, test rides)."""
+"""Showroom data (read-only JSON) and call records (SQLite: call summaries, test rides, callbacks, waitlist)."""
 
 import json
 import os
@@ -17,6 +17,12 @@ CREATE TABLE IF NOT EXISTS calls (
 CREATE TABLE IF NOT EXISTS test_rides (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT,
   bike_id TEXT, date TEXT, slot TEXT, UNIQUE(bike_id, date, slot));
+CREATE TABLE IF NOT EXISTS callbacks (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, contact TEXT,
+  reason TEXT, preferred_time TEXT);
+CREATE TABLE IF NOT EXISTS waitlist (
+  id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, contact TEXT,
+  bike_id TEXT, colour TEXT);
 """)
 
 
@@ -37,6 +43,13 @@ def insert(table: str, **row) -> int:
     cur = DB.execute(f"INSERT INTO {table} ({cols}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     DB.commit()
     return cur.lastrowid
+
+
+def execute(sql: str, *args) -> int:
+    """Run an UPDATE/DELETE and return how many rows it touched. Raises sqlite3.IntegrityError on conflicts."""
+    n = DB.execute(sql, args).rowcount
+    DB.commit()
+    return n
 
 
 def rows(sql: str, *args) -> list[dict]:

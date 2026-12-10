@@ -14,4 +14,4 @@ def test_remember_stores_summary_and_next_call_sees_it(monkeypatch):
 def test_silent_call_is_not_remembered(monkeypatch):
     monkeypatch.setattr(memory, "summarise", lambda t: 1 / 0)  # never reached: nothing to summarise
     assert memory.remember("+916666", [("maya", "Hello?")]) is None
-    assert tools.caller_context("+916666") == "New caller."
+    assert tools.caller_context("+916666").endswith("New caller.")

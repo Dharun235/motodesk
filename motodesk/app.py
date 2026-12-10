@@ -8,6 +8,8 @@ import base64
 import json
 import os
 import secrets
+from collections import Counter
+from datetime import date
 from html import escape
 from pathlib import Path
 
@@ -28,6 +30,10 @@ STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 HELLO = (f"[The call just connected. Greet the caller warmly in one sentence: welcome to {SHOWROOM['name']}, "
          "you are Maya, the AI assistant, and ask which bike they are looking for.]")
 PAGE = Path(__file__).parent / "web" / "index.html"
+CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "10"))  # per visitor IP: keeps a public demo inside free quotas
+MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_CALLS", "3"))
+calls_today: Counter = Counter()  # (date, ip) -> calls started
+live_calls = 0
 
 app = FastAPI(title="MotoDesk")
 
@@ -41,7 +47,14 @@ def page() -> FileResponse:
 @app.websocket("/talk")
 async def talk(ws: WebSocket) -> None:
     """Browser call: binary frames are 16 kHz PCM in / 24 kHz PCM out; text frames are JSON events."""
+    global live_calls
     await ws.accept()
+    ip = ws.headers.get("cf-connecting-ip") or (ws.client.host if ws.client else "")  # real IP behind the tunnel
+    if busy := admit(ip):
+        await ws.send_json({"type": "busy", "data": busy})
+        await ws.close()
+        return
+    live_calls += 1
     visitor = ws.query_params.get("id", "")[:40]
     done = asyncio.Event()
 
@@ -61,6 +74,19 @@ async def talk(ws: WebSocket) -> None:
             reader.cancel()
     except WebSocketDisconnect:
         pass
+    finally:
+        live_calls -= 1
+
+
+def admit(ip: str) -> str | None:
+    """None if this visitor may start a call now, else the reason shown to them."""
+    if live_calls >= MAX_CONCURRENT:
+        return "Maya is on other calls right now. Please try again in a minute."
+    key = (date.today(), ip)
+    if calls_today[key] >= CALLS_PER_DAY:
+        return "Daily call limit reached for this demo. Please try again tomorrow."
+    calls_today[key] += 1
+    return None
 
 
 async def _browser_reader(ws: WebSocket, call: Call) -> None:
@@ -171,5 +197,7 @@ def leads(creds: HTTPBasicCredentials = Depends(basic)) -> str:
             "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}</style></head><body>"
             f"<h1>{escape(SHOWROOM['name'])}</h1>"
             + table("Test rides", rows("SELECT * FROM test_rides ORDER BY date, slot"))
+            + table("Callback requests", rows("SELECT id, ts, name, contact, reason, preferred_time FROM callbacks ORDER BY id DESC"))
+            + table("Waitlist", rows("SELECT id, ts, name, contact, bike_id, colour FROM waitlist ORDER BY id DESC"))
             + table("Calls", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
             + "</body></html>")

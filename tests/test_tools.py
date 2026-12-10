@@ -34,13 +34,52 @@ def test_emi_matches_formula():
 
 def test_test_ride_rejects_double_booking_and_past_dates():
     day = (date.today() + timedelta(days=1)).isoformat()
-    ok = tools.book_test_ride("+911", "Ravi", "Pulsar 150", day, "11:00")
+    assert "error" in tools.book_test_ride("+911", "Ravi", "Pulsar 150", day, "11:00")  # not confirmed by caller
+    ok = tools.book_test_ride("+911", "Ravi", "Pulsar 150", day, "11:00", caller_confirmed=True)
     assert "booking_id" in ok
-    assert "error" in tools.book_test_ride("+912", "Anu", "Pulsar 150", day, "11:00")
-    assert "error" in tools.book_test_ride("+912", "Anu", "Pulsar 150", "2000-01-01", "11:00")
+    assert "error" in tools.book_test_ride("+912", "Anu", "Pulsar 150", day, "11:00", caller_confirmed=True)
+    assert "error" in tools.book_test_ride("+912", "Anu", "Pulsar 150", "2000-01-01", "11:00", caller_confirmed=True)
 
 
 def test_returning_caller_is_recognised():
     insert("calls", phone="+919999", name="Ravi", interest="Ntorq 125", summary="Asked about Ntorq EMI.")
-    assert tools.caller_context("+919999").startswith("Returning caller")
-    assert tools.caller_context("+910000") == "New caller."
+    assert "Returning caller" in tools.caller_context("+919999")
+    assert tools.caller_context("+910000").endswith("New caller.")
+    assert "do not have their number" in tools.caller_context("web:abc")
+
+
+def test_only_the_booker_can_change_or_cancel():
+    day = (date.today() + timedelta(days=2)).isoformat()
+    ride = tools.book_test_ride("web:a", "Kavya", "Ntorq", day, "15:00", caller_confirmed=True)["booking_id"]
+    assert tools.my_test_rides("web:a")["test_rides"][0]["booking_id"] == ride
+    assert "error" in tools.cancel_test_ride("web:b", ride, caller_confirmed=True)
+    assert "error" in tools.change_test_ride("web:a", ride, day, "16:00")  # not confirmed
+    assert tools.change_test_ride("web:a", ride, day, "16:00", caller_confirmed=True)["slot"] == "16:00"
+    assert tools.cancel_test_ride("web:a", ride, caller_confirmed=True) == {"cancelled": True}
+    assert "error" in tools.my_test_rides("web:a")
+
+
+def test_recommend_fits_need_and_budget():
+    picks = tools.recommend_bikes("family or shared use", max_on_road_price=110000)["recommendations"]
+    assert picks and all(p["type"] in ("scooter", "electric scooter") for p in picks)
+    assert all(p["on_road_from"] <= 121000 for p in picks)
+    assert tools.recommend_bikes("daily city commute", prefer_electric=True)["recommendations"][0]["type"] == "electric scooter"
+
+
+def test_exchange_estimate_falls_with_age_and_condition():
+    year = date.today().year
+    newer = tools.exchange_estimate("Splendor Plus", year - 1, 8000, "good")
+    older = tools.exchange_estimate("Splendor Plus", year - 6, 60000, "poor")
+    assert newer["estimate_low"] < newer["estimate_high"]
+    assert older["estimate_high"] < newer["estimate_low"]
+    assert "error" in tools.exchange_estimate("Bajaj Chetak 1998", 1998, 90000, "average")
+    assert tools.exchange_estimate("Bajaj Chetak 1998", 1998, 90000, "average", price_when_new=30000)["estimate_high"] > 0
+
+
+def test_waitlist_callback_and_sms_need_a_number_on_web():
+    assert "error" in tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Decent Blue")  # in stock already
+    assert "error" in tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Rebel Red")  # no number yet
+    assert tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Rebel Red", contact="9876543210")["waitlisted"]
+    assert tools.request_callback("+919000", "Arun", "discount on Classic")["callback_requested"]
+    assert "error" in tools.request_callback("web:x", "Arun", "discount")
+    assert "error" in tools.send_sms("web:x", "hello")

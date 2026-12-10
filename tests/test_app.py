@@ -46,5 +46,13 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
     assert got[0][:2] == ("say", "web:abc") and ("audio", 640) in got
 
 
+def test_admit_limits_per_visitor_and_concurrency(monkeypatch):
+    monkeypatch.setattr(app_module, "CALLS_PER_DAY", 2)
+    assert app_module.admit("1.2.3.4") is None and app_module.admit("1.2.3.4") is None
+    assert "Daily" in app_module.admit("1.2.3.4")
+    monkeypatch.setattr(app_module, "live_calls", app_module.MAX_CONCURRENT)
+    assert "other calls" in app_module.admit("5.6.7.8")
+
+
 def test_leads_requires_password():
     assert client.get("/leads").status_code == 401

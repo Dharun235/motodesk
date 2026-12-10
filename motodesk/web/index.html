@@ -80,9 +80,10 @@ async function start() {
     if (m.type === 'said') say('maya', m.data);
     else if (m.type === 'heard') say('caller', m.data);
     else if (m.type === 'clear') stopPlayback();
+    else if (m.type === 'busy') $('#status').textContent = m.data;
     else if (m.type === 'end') setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
   };
-  ws.onclose = () => stop();
+  ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && note !== 'Connected') $('#status').textContent = note; };
   $('#call').textContent = 'End call'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
 }
 

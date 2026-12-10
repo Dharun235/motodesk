@@ -15,13 +15,16 @@ A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Is Acti
 | "Scooters under one lakh?" | `search_bikes` across all brands, cheapest first |
 | "Activa in blue available?" | `bike_details`: variants, on-road price, colours in and out of stock, offers |
 | "EMI with twenty thousand down, two years?" | `emi_quote` at the showroom's loan rate |
-| "Can I exchange my old bike?" | Explains how exchange is valued and what documents to bring (researched knowledge) |
-| "Can I ride it Saturday evening?" | `book_test_ride`: checks the slot, stores it, alerts the owner |
-| "Send me that" | `send_sms` to the caller: bike, price, booking, address |
-| "Can you do a better price?" | `transfer_to_staff`: the call goes through to a salesperson |
+| "Which scooter for my wife, around one lakh?" | `recommend_bikes`: top three for the need and budget, with reasons |
+| "2019 Splendor, forty thousand km, what will you give?" | `exchange_estimate`: a value range from age, km and condition, plus documents to bring |
+| "Can I ride it Saturday evening?" | `book_test_ride`, only after reading the details back and getting a yes |
+| "Move my test ride to Sunday" / "cancel it" | `my_test_rides`, `change_test_ride`, `cancel_test_ride` (only the caller who booked it) |
+| "Is it there in red?" (it isn't) | `notify_when_in_stock`: waitlist so staff call when it arrives |
+| "Can you do a better price?" | `request_callback` for a salesperson (or `transfer_to_staff` live, on a phone line) |
+| "Send me that" | `send_sms` (phone line only) |
 | (after every call) | **Memory:** Gemini writes a summary (name, interest, budget, hot/warm/cold, follow-up). Next time that caller rings, Maya picks up where they left off. |
 
-The owner sees every call summary and test ride at `/leads`.
+The owner sees call summaries, test rides, callback requests and the waitlist at `/leads`.
 
 ## How it works
 
@@ -39,7 +42,7 @@ flowchart LR
 - **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears audio already queued in the browser or at Twilio.
 - **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
-- **Guard rails:** a per-call time limit (`MAX_CALL_SECONDS`), Twilio signature checks, no full phone numbers in logs, owner dashboard behind a password.
+- **Guard rails:** bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`), and only the caller who booked can change one; per-call time limit (`MAX_CALL_SECONDS`); per-visitor daily limit and a cap on simultaneous calls (`CALLS_PER_DAY`, `MAX_CONCURRENT_CALLS`) so a public demo stays inside free quotas; Twilio signature checks; no full phone numbers in logs; dashboard behind a password.
 
 | File | Role |
 |---|---|
@@ -47,8 +50,9 @@ flowchart LR
 | `motodesk/agent.py` | One call: persona and knowledge prompt, Gemini Live session, tools, barge-in, end/transfer |
 | `motodesk/memory.py` | Post-call summary stored per caller; read back at the next call |
 | `motodesk/audio.py` | mu-law and sample-rate conversion for the phone line |
-| `motodesk/tools.py` | Search, details, EMI, test-ride booking, SMS |
-| `motodesk/store.py` | Showroom JSON + SQLite (calls, test rides) |
+| `motodesk/tools.py` | Search, recommend, details, EMI, exchange, test rides, waitlist, callbacks, SMS |
+| `motodesk/eval.py` | Scripted calls against the real model |
+| `motodesk/store.py` | Showroom JSON + SQLite (calls, test rides, callbacks, waitlist) |
 | `motodesk/web/index.html` | The Talk to Maya page |
 | `data/` | `showroom.json` (sample stock and prices), `knowledge.md` (researched domain facts) |
 
@@ -85,6 +89,8 @@ uv run motodesk-dev
 This opens a free cloudflared tunnel and prints a public `https://…trycloudflare.com` link anyone can open on their phone. If `TWILIO_PHONE_NUMBER` is set, it also points that number's voice webhook at the tunnel. Dashboard: `/leads` (any username, `DASHBOARD_PASSWORD`).
 
 **Tests:** `uv run pytest -q` (offline; Gemini Live is replaced by a scripted session).
+
+**Scripted calls:** `uv run motodesk-eval` plays nine caller scenarios against the real model (stock, EMI, recommendation, exchange, booking with and without a yes, change of mind, waitlist, human handoff) and checks the tools used and the database.
 
 ## Use it for your showroom
 

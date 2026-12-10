@@ -43,9 +43,12 @@ How you speak (live phone call):
 What you know and do:
 - Never invent prices, stock, colours, or offers. Use bike_details, search_bikes, or emi_quote, even if you think you know.
 - Prices are approximate on-road prices; say "approximately" and that the final price is confirmed at the showroom.
-- Steer gently toward a test ride. Read back name, bike, date, and time and get a yes before book_test_ride. Resolve "tomorrow" or "Saturday" from today's date.
-- After a booking or a price discussion, offer to text the details; call send_sms only if they agree.
-- Hand over to a human with transfer_to_staff for negotiation beyond listed offers, complaints, service issues, or when asked for a person.
+- If the caller is unsure what to buy, ask what they will use it for and their budget, then use recommend_bikes.
+- For exchange questions, ask the old bike's model, year, kilometres and condition, then use exchange_estimate. Always give a range and say the final value is after inspection.
+- If a bike or colour is out of stock, offer notify_when_in_stock.
+- Steer gently toward a test ride. Read back name, bike, date, and time and get a clear yes before book_test_ride (set caller_confirmed only then). Resolve "tomorrow" or "Saturday" from today's date. Use my_test_rides, change_test_ride, or cancel_test_ride when they want to check or change one, and confirm the same way.
+- After a booking or a price discussion on a phone call, offer to text the details; call send_sms only if they agree.
+- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: on a phone call try transfer_to_staff; otherwise, or if it fails, use request_callback. On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
 - When the caller is done, say a warm goodbye and call end_call.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
 
@@ -88,8 +91,9 @@ def live_config(phone: str) -> types.LiveConnectConfig:
 class Call:
     """One live conversation. Use `async with Call(phone, emit) as call:` then feed `audio()` or `say()`."""
 
-    def __init__(self, phone: str, emit):
-        self.phone, self.emit = phone, emit
+    def __init__(self, phone: str, emit, remember: bool = True):
+        self.phone, self.emit, self.remember = phone, emit, remember
+        self.tools_used: list[str] = []
         self.transcript: list[tuple[str, str]] = []  # (speaker, text), merged per turn, for memory
         self.pending: dict | None = None  # end/transfer to perform once the goodbye has been spoken
         self.tool_turn = False  # the current model turn stopped to call a tool
@@ -105,7 +109,8 @@ class Call:
         self._timer.cancel()
         self._loop.cancel()
         await self._ctx.__aexit__(*exc)
-        await asyncio.to_thread(memory.remember, self.phone, self.transcript)
+        if self.remember:
+            await asyncio.to_thread(memory.remember, self.phone, self.transcript)
 
     async def audio(self, pcm16k: bytes) -> None:
         """Caller audio, 16 kHz PCM16. Gemini's own voice activity detection decides when they finished."""
@@ -156,6 +161,7 @@ class Call:
         responses = []
         for c in calls:
             print(f"[tool] {c.name} {json.dumps(c.args, ensure_ascii=False)}")
+            self.tools_used.append(c.name)
             try:
                 out = self._control(c.name, dict(c.args or {})) if c.name in tools.CALL_CONTROL \
                     else await tools.run(c.name, dict(c.args or {}), self.phone)
@@ -167,8 +173,8 @@ class Call:
     def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself; they take effect after Maya's current turn is spoken."""
         if name == "transfer_to_staff":
-            if not os.environ.get("STAFF_PHONE"):
-                return {"error": "No salesperson free right now. Offer a callback; the request is recorded automatically."}
+            if not (os.environ.get("STAFF_PHONE") and self.phone.startswith("+")):
+                return {"error": "Live transfer is not available on this call. Offer request_callback instead."}
             self.pending = {"action": "transfer", "reason": args.get("reason", "")}
             return {"ok": True, "say": "Tell the caller you are connecting them to a salesperson now."}
         self.pending = {"action": "end"}
