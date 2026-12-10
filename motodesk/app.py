@@ -78,7 +78,7 @@ def _attempt(request: Request, ok: bool) -> bool:
 def mine(request: Request) -> dict:
     """The logged-in user's upcoming test rides, callback requests and waitlist entries, for the page."""
     if not (username := bearer(request)):
-        return {"error": "Please log in."}
+        return {"error": "தயவுசெய்து உள்நுழையுங்கள்."}
     who = f"user:{username}"
     rides = [{"date": r["date"], "slot": r["slot"], "bike": BIKE_NAMES.get(r["bike_id"], r["bike_id"])}
              for r in rows("SELECT date, slot, bike_id FROM test_rides WHERE phone=? AND date>=? ORDER BY date, slot", who, _today())]
@@ -94,7 +94,7 @@ async def login(request: Request) -> dict:
     body = await request.json()
     name, password = str(body.get("username", "")), str(body.get("password", ""))
     if not _attempt(request, accounts.check(name, password)):
-        return {"error": "Wrong username or password."}
+        return {"error": "பயனர் பெயர் அல்லது கடவுச்சொல் தவறு."}
     return {"token": accounts.token(name), "username": accounts.clean(name)}
 
 
@@ -116,7 +116,7 @@ async def talk(ws: WebSocket) -> None:
         except Exception:
             pass
         if not username:
-            await ws.send_json({"type": "busy", "data": "Please log in again."})
+            await ws.send_json({"type": "busy", "data": "மீண்டும் உள்நுழையுங்கள்."})  # the page matches this text
             await ws.close()
             return
     who = person(visitor, ws, username)
@@ -180,14 +180,14 @@ def seconds_left() -> int:
 def admit(who: str) -> str | None:
     """None if this visitor may start a call now, else the reason shown to them."""
     if live_calls >= MAX_CONCURRENT:
-        return "Maya is on other calls right now. Please try again in a minute."
+        return "மாயா இப்போ வேற அழைப்புகளில் இருக்காங்க. ஒரு நிமிஷம் கழிச்சு முயற்சி பண்ணுங்க."
     if seconds_left() < 30:
-        return "Today's talk time is used up. It resets at the time shown below."
+        return "இன்றைய மொத்த பேச்சு நேரம் முடிந்துவிட்டது. கீழே காட்டிய நேரத்தில் மீண்டும் கிடைக்கும்."
     key = (quota_day(), who)
     if person_seconds_left(who) < 30:
-        return "You have used your talk time for today. It resets at the time shown below."
+        return "உங்கள் இன்றைய பேச்சு நேரம் முடிந்துவிட்டது. கீழே காட்டிய நேரத்தில் மீண்டும் கிடைக்கும்."
     if calls_today[key] >= CALLS_PER_DAY:
-        return "You have used today's calls. Please try again after the reset time shown below."
+        return "உங்கள் இன்றைய அழைப்புகள் முடிந்துவிட்டன. கீழே காட்டிய நேரத்துக்குப் பிறகு முயற்சி பண்ணுங்க."
     calls_today[key] += 1
     return None
 

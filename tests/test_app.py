@@ -9,7 +9,7 @@ client = TestClient(app_module.app)
 
 
 def test_page_is_served():
-    assert "Talk to Maya" in client.get("/").text
+    assert "மாயாவிடம் பேசுங்கள்" in client.get("/").text
 
 
 def test_voice_returns_stream_twiml():
@@ -50,12 +50,12 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
 def test_admit_limits_per_visitor_and_concurrency(monkeypatch):
     monkeypatch.setattr(app_module, "CALLS_PER_DAY", 2)
     assert app_module.admit("id:a") is None and app_module.admit("id:a") is None
-    assert "used today's calls" in app_module.admit("id:a")
+    assert "அழைப்புகள் முடிந்துவிட்டன" in app_module.admit("id:a")
     assert app_module.admit("id:b") is None  # another family member on the same WiFi has their own allowance
     monkeypatch.setattr(app_module, "person_seconds", app_module.Counter({(app_module.quota_day(), "id:c"): 10**6}))
-    assert "your talk time" in app_module.admit("id:c")
+    assert "உங்கள் இன்றைய பேச்சு நேரம்" in app_module.admit("id:c")
     monkeypatch.setattr(app_module, "live_calls", app_module.MAX_CONCURRENT)
-    assert "other calls" in app_module.admit("5.6.7.8")
+    assert "வேற அழைப்புகளில்" in app_module.admit("5.6.7.8")
 
 
 def test_quota_reports_budget_and_calls_left(monkeypatch):
@@ -69,7 +69,7 @@ def test_quota_reports_budget_and_calls_left(monkeypatch):
     assert client.get("/quota", headers={"x-forwarded-for": "9.9.9.9, 10.0.0.1"}).json()["my_minutes_left"] == 20
     assert q["calls_left"] == app_module.CALLS_PER_DAY and "T00:00:00" in q["resets_at"]
     monkeypatch.setattr(app_module, "seconds_used", app_module.Counter({app_module.quota_day(): 100 * 60}))
-    assert "used up" in app_module.admit("ip:9.9.9.9")
+    assert "மொத்த பேச்சு நேரம்" in app_module.admit("ip:9.9.9.9")
 
 
 def test_owner_creates_logins_and_calls_need_one(monkeypatch):
@@ -88,10 +88,10 @@ def test_owner_creates_logins_and_calls_need_one(monkeypatch):
     q = client.get("/quota", headers={"Authorization": f"Bearer {tok}"}).json()
     assert q["locked"] is False and q["username"] == "amma"
     assert client.get("/mine", headers={"Authorization": f"Bearer {tok}"}).json() == {"test_rides": [], "callbacks": [], "waitlist": []}
-    assert client.get("/mine").json() == {"error": "Please log in."}
+    assert client.get("/mine").json() == {"error": "தயவுசெய்து உள்நுழையுங்கள்."}
     with client.websocket_connect("/talk?id=x") as ws:
         ws.send_text('{"token": "forged.1.abc"}')
-        assert ws.receive_json() == {"type": "busy", "data": "Please log in again."}
+        assert ws.receive_json() == {"type": "busy", "data": "மீண்டும் உள்நுழையுங்கள்."}
 
 
 def test_leads_requires_password():

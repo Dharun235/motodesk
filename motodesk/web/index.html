@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ta">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talk to Maya</title>
+<title>மாயாவிடம் பேசுங்கள்</title>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #1d1d1f; background: #fafafa; }
   h1 { margin: 0 0 4px; font-size: 1.6rem; }
@@ -35,22 +35,22 @@
 </style>
 </head>
 <body>
-<h1>Talk to Maya</h1>
-<p class="sub">AI front desk of the showroom. Ask about bikes, prices, EMI, exchange, or book a test ride.</p>
+<h1>மாயாவிடம் பேசுங்கள்</h1>
+<p class="sub">ஷோரூமின் AI உதவியாளர். பைக், விலை, EMI, exchange பற்றி கேளுங்கள், அல்லது test ride புக் பண்ணுங்கள்.</p>
 <form id="auth">
-  <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
-  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
-  <button id="go">Log in</button>
-  <span>Ask the showroom for a login.</span>
+  <input id="user" placeholder="பயனர் பெயர் (username)" autocomplete="username" autocapitalize="none">
+  <input id="pw" type="password" placeholder="கடவுச்சொல் (password)" autocomplete="current-password">
+  <button id="go">உள்நுழைக</button>
+  <span>Login வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்.</span>
 </form>
-<div id="who">Logged in as <b id="me"></b> · <a id="logout">Log out</a></div>
-<button id="call">Start call</button><span id="status"></span>
-<div id="handoff">Talk to our staff: <b id="staff"></b><br><a id="dial">Call now</a><a id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
+<div id="who">உள்நுழைந்தவர்: <b id="me"></b> · <a id="logout">வெளியேறு</a></div>
+<button id="call">அழைப்பைத் தொடங்கு</button><span id="status"></span>
+<div id="handoff">எங்கள் ஊழியரிடம் பேச: <b id="staff"></b><br><a id="dial">இப்போ அழைக்க</a><a id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
 <div id="mine"></div>
 <div id="quota"><div class="bar"><span></span></div><p></p></div>
-<form id="type"><input id="text" placeholder="Or type a message" autocomplete="off"><button>Send</button></form>
+<form id="type"><input id="text" placeholder="அல்லது இங்கே type பண்ணுங்கள்" autocomplete="off"><button>அனுப்பு</button></form>
 <div id="log"></div>
-<small>Headphones give the best experience. Maya remembers returning callers on this browser.</small>
+<small>ஹெட்ஃபோன் போட்டா தெளிவா கேட்கும். உங்க பழைய பேச்சை மாயா ஞாபகம் வச்சிருப்பாங்க.</small>
 
 <script>
 // Mic -> 16 kHz PCM16 chunks (AudioWorklet); server -> 24 kHz PCM16 played back gaplessly.
@@ -65,6 +65,7 @@ const worklet = `class Mic extends AudioWorkletProcessor {
 }
 registerProcessor('mic', Mic);`;
 
+const CONNECTED = 'இணைக்கப்பட்டது', RELOGIN = 'மீண்டும் உள்நுழையுங்கள்.';  // RELOGIN must match the server
 const id = localStorage.mayaId || (localStorage.mayaId = crypto.randomUUID());
 const $ = (s) => document.querySelector(s);
 let ws, micCtx, countdown, outCtx, stream, playAt = 0, sources = [], last = null;
@@ -98,15 +99,15 @@ async function loadQuota() {
   const reset = new Date(q.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   $('#quota .bar span').style.width = `${q.my_percent_left}%`;
   $('#quota').classList.toggle('low', q.my_percent_left < 20);
-  $('#quota p').textContent = `Your talk time today: ${q.my_minutes_left} of ${q.my_minutes_total} min left · `
-    + `${q.calls_left} calls left · up to ${q.max_call_minutes} min per call · resets ${reset}`;
+  $('#quota p').textContent = `இன்றைய பேச்சு நேரம்: ${q.my_minutes_total} நிமிடத்தில் ${q.my_minutes_left} மீதம் · `
+    + `${q.calls_left} அழைப்புகள் மீதம் · ஒரு அழைப்பு அதிகபட்சம் ${q.max_call_minutes} நிமிடம் · ${reset} மணிக்கு புதுப்பிக்கும்`;
 }
 
 function startCountdown(seconds) {
   const end = Date.now() + seconds * 1000;
   const tick = () => {
     const s = Math.max(0, Math.round((end - Date.now()) / 1000));
-    $('#status').textContent = `Connected · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+    $('#status').textContent = `${CONNECTED} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} மீதம்`;
   };
   tick(); countdown = setInterval(tick, 1000);
 }
@@ -117,9 +118,9 @@ async function loadMine() {
   const list = (title, items, line) => items.length
     ? `<h3>${title}</h3><ul>${items.map(i => `<li>${line(i)}</li>`).join('')}</ul>` : '';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const html = list('Your test rides', m.test_rides, (r) => `${esc(r.bike)}: ${esc(r.date)} at ${esc(r.slot)}`)
-    + list('Callbacks you asked for', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
-    + list('Waiting for stock', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
+  const html = list('உங்கள் test ride-கள்', m.test_rides, (r) => `${esc(r.bike)}: ${esc(r.date)}, ${esc(r.slot)} மணிக்கு`)
+    + list('நீங்கள் கேட்ட callback-கள்', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
+    + list('Stock வரக் காத்திருப்பவை', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
   $('#mine').innerHTML = html;
   $('#mine').style.display = html ? 'block' : 'none';
 }
@@ -144,7 +145,7 @@ async function start() {
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     if (localStorage.mayaToken) ws.send(JSON.stringify({ token: localStorage.mayaToken }));  // first message, never in the URL
-    $('#status').textContent = 'Connected'; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data); };
+    $('#status').textContent = CONNECTED; node.port.onmessage = (e) => ws.readyState === 1 && ws.send(e.data); };
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data);
     const m = JSON.parse(e.data);
@@ -153,7 +154,7 @@ async function start() {
     else if (m.type === 'clear') stopPlayback();
     else if (m.type === 'busy') {
       $('#status').textContent = m.data;
-      if (m.data === 'Please log in again.') { delete localStorage.mayaToken; loadQuota(); }
+      if (m.data === RELOGIN) { delete localStorage.mayaToken; loadQuota(); }
     }
     else if (m.type === 'limit') startCountdown(m.data);
     else if (m.type === 'end') {
@@ -161,8 +162,8 @@ async function start() {
       setTimeout(stop, Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
     }
   };
-  ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !note.startsWith('Connected')) $('#status').textContent = note; };
-  $('#call').textContent = 'End call'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
+  ws.onclose = () => { const note = $('#status').textContent; stop(); if (note && !note.startsWith(CONNECTED)) $('#status').textContent = note; };
+  $('#call').textContent = 'அழைப்பை முடி'; $('#call').classList.add('live'); $('#type').style.display = 'flex';
 }
 
 function stop() {
@@ -171,7 +172,7 @@ function stop() {
   setTimeout(loadQuota, 1500);  // the server books the call's minutes as it closes
   stream?.getTracks().forEach((t) => t.stop()); micCtx?.close(); outCtx?.close();
   sources = []; playAt = 0;
-  $('#status').textContent = 'Call ended'; $('#call').textContent = 'Start call'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
+  $('#status').textContent = 'அழைப்பு முடிந்தது'; $('#call').textContent = 'அழைப்பைத் தொடங்கு'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
 }
 
 $('#auth').onsubmit = async (e) => {
@@ -185,7 +186,7 @@ $('#auth').onsubmit = async (e) => {
 };
 $('#logout').onclick = () => { delete localStorage.mayaToken; stop(); $('#mine').style.display = 'none'; loadQuota(); };
 loadQuota();
-$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.message)));
+$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = `மைக் பிரச்சனை: ${e.message}`)));
 $('#type').onsubmit = (e) => {
   e.preventDefault();
   const t = $('#text').value.trim(); if (!t || !ws) return;
