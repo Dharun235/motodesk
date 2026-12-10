@@ -21,7 +21,7 @@ def test_browser_socket_bridges_audio_and_events(monkeypatch):
     got = []
 
     class FakeCall:
-        def __init__(self, phone, emit, max_seconds=0):
+        def __init__(self, phone, emit, max_seconds=0, about=""):
             self.phone, self.emit = phone, emit
 
         async def __aenter__(self):

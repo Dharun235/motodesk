@@ -54,8 +54,10 @@ What you know and do:
 - After a booking or a price discussion on a phone call, offer to text the details; call send_sms only if they agree.
 - For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer. On a web call you cannot connect calls: never say you are connecting them; say you will show the staff number (transfer_to_staff does that). On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
 - When the caller is done, say a warm goodbye and call end_call.
+- Every call has a time limit and ends automatically. If asked how long they can talk, call call_time_left and say the exact minutes left; never say there is no limit.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
 
+Owner: the showroom is owned and run by {SHOWROOM['owner']} (in Tamil "{SHOWROOM['owner_tamil']}").
 Showroom: {SHOWROOM['address']}. Hours: {SHOWROOM['hours']}.
 Test ride slots: {', '.join(SHOWROOM['test_ride_slots'])}.
 Policies: {' '.join(SHOWROOM['policies'])}
@@ -77,9 +79,9 @@ def client() -> genai.Client:
     return genai.Client(http_options={"api_version": "v1beta"})  # Live models are only served on v1beta
 
 
-def live_config(phone: str) -> types.LiveConnectConfig:
-    """Session config: persona + knowledge + what we remember about this caller."""
-    context = f"Today is {date.today():%A %d %B %Y}. {tools.caller_context(phone)}"
+def live_config(phone: str, about: str = "") -> types.LiveConnectConfig:
+    """Session config: persona + knowledge + what we remember about this caller + facts about this call (`about`)."""
+    context = f"Today is {date.today():%A %d %B %Y}. {tools.caller_context(phone)} {about}".strip()
     voice = types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)) if VOICE else None
     speech = types.SpeechConfig(language_code=LANGUAGE, voice_config=voice)
     return types.LiveConnectConfig(
@@ -98,18 +100,19 @@ def live_config(phone: str) -> types.LiveConnectConfig:
 class Call:
     """One live conversation. Use `async with Call(phone, emit) as call:` then feed `audio()` or `say()`."""
 
-    def __init__(self, phone: str, emit, remember: bool = True, max_seconds: int = MAX_CALL_SECONDS):
-        self.phone, self.emit, self.remember, self.max_seconds = phone, emit, remember, max_seconds
+    def __init__(self, phone: str, emit, remember: bool = True, max_seconds: int = MAX_CALL_SECONDS, about: str = ""):
+        self.phone, self.emit, self.remember, self.max_seconds, self.about = phone, emit, remember, max_seconds, about
         self.tools_used: list[str] = []
         self.transcript: list[tuple[str, str]] = []  # (speaker, text), merged per turn, for memory
         self.pending: dict | None = None  # end/transfer to perform once the goodbye has been spoken
         self.tool_turn = False  # the current model turn stopped to call a tool
 
     async def __aenter__(self):
-        self._ctx = client().aio.live.connect(model=MODEL, config=live_config(self.phone))
+        self._ctx = client().aio.live.connect(model=MODEL, config=live_config(self.phone, self.about))
         self.session = await self._ctx.__aenter__()
         self._loop = asyncio.create_task(self._receive())
         self._timer = asyncio.get_running_loop().call_later(self.max_seconds, self._time_up)
+        self._ends_at = self._timer.when()
         return self
 
     async def __aexit__(self, *exc):
@@ -179,6 +182,9 @@ class Call:
 
     def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself; they take effect after Maya's current turn is spoken."""
+        if name == "call_time_left":
+            left = max(0, round(self._ends_at - asyncio.get_running_loop().time()))
+            return {"minutes": left // 60, "seconds": left % 60}
         if name == "transfer_to_staff":
             if not (staff := os.environ.get("STAFF_PHONE")):
                 return {"error": "No staff number is set up. Offer request_callback instead."}

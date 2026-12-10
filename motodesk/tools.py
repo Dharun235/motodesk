@@ -8,7 +8,7 @@ from datetime import date
 
 from motodesk.store import BIKES, SHOWROOM, caller_history, execute, find_bike, insert, rows
 
-CALL_CONTROL = {"transfer_to_staff", "end_call"}  # handled by the call itself, not here
+CALL_CONTROL = {"transfer_to_staff", "end_call", "call_time_left"}  # handled by the call itself, not here
 USES = {  # caller's need -> bike types that fit, best first
     "daily city commute": ["scooter", "commuter", "electric scooter"],
     "family or shared use": ["scooter", "electric scooter"],
@@ -81,6 +81,8 @@ SCHEMAS = [
     {"name": "transfer_to_staff", "description": "Hand the caller to a salesperson now. Phone call: connects them. Web call: shows the staff number on their screen with Call and WhatsApp buttons (the call continues). If it fails, use request_callback.",
      "parameters": _obj({"reason": {"type": "string"}}, ["reason"])},
     {"name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
+     "parameters": _obj({}, [])},
+    {"name": "call_time_left", "description": "How many minutes and seconds are left before this call ends automatically. Use when the caller asks how long they can talk.",
      "parameters": _obj({}, [])},
 ]
 

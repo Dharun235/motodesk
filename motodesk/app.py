@@ -154,7 +154,7 @@ async def talk(ws: WebSocket) -> None:
 
     try:
         caller = f"user:{username}" if username else f"web:{visitor}" if visitor else "web"  # memory and bookings key
-        async with Call(caller, emit, max_seconds=limit) as call:
+        async with Call(caller, emit, max_seconds=limit, about=limits_note(who)) as call:
             await call.say(HELLO)
             reader = asyncio.create_task(_browser_reader(ws, call))
             await asyncio.wait([reader, asyncio.create_task(done.wait())], return_when=asyncio.FIRST_COMPLETED)
@@ -166,6 +166,15 @@ async def talk(ws: WebSocket) -> None:
         talked = (datetime.now(RESET_TZ) - started).total_seconds()
         seconds_used[day] += talked
         person_seconds[(day, who)] += talked
+
+
+def limits_note(who: str) -> str:
+    """This website's daily limits, so Maya answers questions about them from facts, not guesses."""
+    reset = datetime.combine(quota_day() + timedelta(days=1), time(), RESET_TZ).astimezone(ZoneInfo("Asia/Kolkata"))
+    return (f"Website limits: each person gets {PERSON_MINUTES} minutes of talk and {CALLS_PER_DAY} calls a day, and one call lasts "
+            f"at most {MAX_CALL_SECONDS // 60} minutes. This caller has {max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)])} "
+            f"calls left today after this one. Limits reset daily at {reset:%-I:%M %p} India time. A timer on the caller's screen "
+            "counts down this call's time, and the pill at the top shows their minutes left today.")
 
 
 def client_ip(conn: Request | WebSocket) -> str:
