@@ -1,4 +1,4 @@
-"""Accounts: sign up once with a username and password, then log in from any device.
+"""Accounts: the owner creates usernames and passwords on the dashboard; people log in with them from any device.
 
 Passwords are stored as salted scrypt hashes. A login returns a signed token (username, expiry, HMAC), so no
 session table is needed and logins survive restarts as long as SESSION_SECRET stays the same.
@@ -9,10 +9,9 @@ import hmac
 import os
 import re
 import secrets
-import sqlite3
 import time
 
-from motodesk.store import insert, rows
+from motodesk.store import execute, insert, rows
 
 SECRET = (os.environ.get("SESSION_SECRET") or secrets.token_hex(32)).encode()  # unset: logins end on restart
 TOKEN_DAYS = 90
@@ -27,19 +26,22 @@ def clean(username: str) -> str:
     return username.strip().lower()
 
 
-def signup(username: str, password: str) -> str | None:
-    """Create an account. Returns an error message, or None on success."""
+def save(username: str, password: str) -> str | None:
+    """Create an account, or set a new password if it exists. Returns an error message, or None on success."""
     username = clean(username)
     if not USERNAME.match(username):
         return "Username: 3 to 30 letters, numbers, dots, dashes or underscores."
     if len(password) < 6:
         return "Password: at least 6 characters."
     salt = secrets.token_hex(16)
-    try:
+    if not execute("UPDATE users SET salt=?, pw_hash=? WHERE username=?", salt, _hash(password, salt), username):
         insert("users", username=username, salt=salt, pw_hash=_hash(password, salt))
-    except sqlite3.IntegrityError:
-        return "That username is taken."
     return None
+
+
+def remove(username: str) -> None:
+    """Delete an account; its existing logins stop working at once (user() checks the account still exists)."""
+    execute("DELETE FROM users WHERE username=?", clean(username))
 
 
 def check(username: str, password: str) -> bool:

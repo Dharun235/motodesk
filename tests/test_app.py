@@ -72,12 +72,17 @@ def test_quota_reports_budget_and_calls_left(monkeypatch):
     assert "used up" in app_module.admit("ip:9.9.9.9")
 
 
-def test_accounts_gate_calls(monkeypatch):
+def test_owner_creates_logins_and_calls_need_one(monkeypatch):
     monkeypatch.setenv("REQUIRE_LOGIN", "1")
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "owner-pw")
     assert client.get("/quota").json()["locked"] is True
-    made = client.post("/signup", json={"username": "Amma", "password": "secret1"}).json()
-    assert made["username"] == "amma" and made["token"]
-    assert "taken" in client.post("/signup", json={"username": "amma", "password": "secret2"}).json()["error"]
+    assert client.post("/signup", json={"username": "x", "password": "secret1"}).status_code in (404, 405)  # no self sign-up
+    form = {"username": "Amma", "password": "secret1"}
+    assert client.post("/leads/users", data=form).status_code == 401
+    assert client.post("/leads/users", data=form, auth=("o", "owner-pw"), headers={"origin": "https://evil.example"}).status_code == 403
+    r = client.post("/leads/users", data=form, auth=("o", "owner-pw"), headers={"origin": "http://testserver"}, follow_redirects=False)
+    assert r.status_code == 303 and "ok=amma" in r.headers["location"]
+    assert "amma" in client.get("/leads", auth=("o", "owner-pw")).text
     assert client.post("/login", json={"username": "amma", "password": "wrong1"}).json()["error"]
     tok = client.post("/login", json={"username": "amma", "password": "secret1"}).json()["token"]
     q = client.get("/quota", headers={"Authorization": f"Bearer {tok}"}).json()
@@ -85,11 +90,6 @@ def test_accounts_gate_calls(monkeypatch):
     with client.websocket_connect("/talk?id=x") as ws:
         ws.send_text('{"token": "forged.1.abc"}')
         assert ws.receive_json() == {"type": "busy", "data": "Please log in again."}
-
-
-def test_signups_capped_per_ip(monkeypatch):
-    monkeypatch.setattr(app_module, "signups", app_module.Counter({(app_module.quota_day(), "testclient"): 5}))
-    assert "Too many" in client.post("/signup", json={"username": "spam1", "password": "secret1"}).json()["error"]
 
 
 def test_leads_requires_password():

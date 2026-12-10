@@ -27,7 +27,7 @@ Rules for any human or AI agent writing code in this repo.
 - `motodesk/eval.py`   Scripted calls against the real model (`uv run motodesk-eval`).
 - `motodesk/tools.py`  Tool schemas and implementations.
 - `motodesk/store.py`  Showroom data + SQLite (calls, test rides, callbacks, waitlist).
-- `motodesk/accounts.py` Accounts: username/password sign-up, scrypt hashes, signed tokens.
+- `motodesk/accounts.py` Logins created by the owner on /leads: scrypt hashes, signed tokens.
 - `motodesk/sheets.py` Google Sheets mirror of those tables (free-host persistence).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.
 - `motodesk/dev.py`    One-command phone testing: tunnel, Twilio webhook, server.

@@ -36,7 +36,7 @@
   <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
   <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
   <button id="go">Log in</button>
-  <span>No account? <a id="mode">Create one</a></span>
+  <span>Ask the showroom for a login.</span>
 </form>
 <div id="who">Logged in as <b id="me"></b> · <a id="logout">Log out</a></div>
 <button id="call">Start call</button><span id="status"></span>
@@ -143,17 +143,10 @@ function stop() {
   $('#status').textContent = 'Call ended'; $('#call').textContent = 'Start call'; $('#call').classList.remove('live'); $('#type').style.display = 'none';
 }
 
-let signingUp = false;
-$('#mode').onclick = () => {
-  signingUp = !signingUp;
-  $('#go').textContent = signingUp ? 'Create account' : 'Log in';
-  $('#mode').textContent = signingUp ? 'Log in instead' : 'Create one';
-  $('#pw').autocomplete = signingUp ? 'new-password' : 'current-password';
-};
 $('#auth').onsubmit = async (e) => {
   e.preventDefault();
   const body = { username: $('#user').value, password: $('#pw').value };
-  const r = await (await fetch(signingUp ? '/signup' : '/login', {
+  const r = await (await fetch('/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
   if (r.error) { $('#status').textContent = r.error; return; }
   localStorage.mayaToken = r.token; $('#pw').value = ''; $('#status').textContent = '';

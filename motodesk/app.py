@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -40,7 +41,6 @@ calls_today: Counter = Counter()  # (quota day, person) -> calls started
 seconds_used: Counter = Counter()  # quota day -> seconds of talk, whole site
 person_seconds: Counter = Counter()  # (quota day, person) -> seconds of talk
 login_failures: Counter = Counter()  # (quota day, ip) -> failed logins, to stop password guessing
-signups: Counter = Counter()  # (quota day, ip) -> accounts created
 live_calls = 0  # counters live in memory: a restart (rare with the keep-alive ping) resets them
 
 app = FastAPI(title="MotoDesk")
@@ -70,19 +70,6 @@ def _attempt(request: Request, ok: bool) -> bool:
         return False
     login_failures[key] += not ok
     return ok
-
-
-@app.post("/signup")
-async def signup(request: Request) -> dict:
-    """New account from a username and password. Returns a login token or an error."""
-    body = await request.json()
-    key = (quota_day(), client_ip(request))
-    if signups[key] >= 5:  # stops one visitor creating accounts to get more free minutes
-        return {"error": "Too many new accounts from here today. Try again tomorrow."}
-    if error := accounts.signup(str(body.get("username", "")), str(body.get("password", ""))):
-        return {"error": error}
-    signups[key] += 1
-    return {"token": accounts.token(body["username"]), "username": accounts.clean(body["username"])}
 
 
 @app.post("/login")
@@ -293,12 +280,31 @@ def _finish(call_sid: str, ending: dict) -> None:
 basic = HTTPBasic()
 
 
-@app.get("/leads", response_class=HTMLResponse)
-def leads(creds: HTTPBasicCredentials = Depends(basic)) -> str:
-    """Owner dashboard: call summaries and test rides. Basic auth with DASHBOARD_PASSWORD."""
+def owner(creds: HTTPBasicCredentials = Depends(basic)) -> None:
+    """Basic auth with DASHBOARD_PASSWORD (any username); the dashboard is off while it is unset."""
     password = os.environ.get("DASHBOARD_PASSWORD", "")
     if not password or not secrets.compare_digest(creds.password, password):
         raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+
+
+@app.post("/leads/users")
+async def users(request: Request, _: None = Depends(owner)) -> Response:
+    """Add a login or reset its password ("save"), or delete it ("remove"). Owner only."""
+    if request.headers.get("origin", "").split("://")[-1] != request.headers["host"]:
+        raise HTTPException(403, "cross-site form")  # browsers resend Basic auth cross-site; block forged forms
+    form = await request.form()
+    username, error = str(form.get("username", "")), None
+    if form.get("action") == "remove":
+        accounts.remove(username)
+    else:
+        error = accounts.save(username, str(form.get("password", "")))
+    note = f"?error={quote(error)}" if error else f"?ok={quote(accounts.clean(username))}"
+    return Response(status_code=303, headers={"Location": f"/leads{note}"})
+
+
+@app.get("/leads", response_class=HTMLResponse)
+def leads(request: Request, _: None = Depends(owner)) -> str:
+    """Owner dashboard: logins, test rides, callbacks, waitlist, call summaries."""
 
     def table(title: str, data: list[dict]) -> str:
         if not data:
@@ -309,9 +315,26 @@ def leads(creds: HTTPBasicCredentials = Depends(basic)) -> str:
 
     return (f"<html><head><title>{SHOWROOM['name']} leads</title><style>body{{font-family:sans-serif;margin:2em}}"
             "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}</style></head><body>"
-            f"<h1>{escape(SHOWROOM['name'])}</h1>"
+            f"<h1>{escape(SHOWROOM['name'])}</h1>" + _users_section(request)
             + table("Test rides", rows("SELECT * FROM test_rides ORDER BY date, slot"))
             + table("Callback requests", rows("SELECT id, ts, name, contact, reason, preferred_time FROM callbacks ORDER BY id DESC"))
             + table("Waitlist", rows("SELECT id, ts, name, contact, bike_id, colour FROM waitlist ORDER BY id DESC"))
             + table("Calls", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
             + "</body></html>")
+
+
+def _users_section(request: Request) -> str:
+    """Who can log in, plus forms to add, reset, and remove logins."""
+    q = request.query_params
+    note = (f"<p style='color:#c62828'>{escape(q['error'])}</p>" if "error" in q
+            else f"<p style='color:#0a7d32'>Saved {escape(q['ok'])}.</p>" if "ok" in q else "")
+    people = "".join(
+        f"<tr><td>{escape(u['username'])}</td><td>{escape(u['ts'] or '')}</td><td><form method=post action=/leads/users "
+        f"onsubmit=\"return confirm('Remove {escape(u['username'])}?')\"><input type=hidden name=action value=remove>"
+        f"<input type=hidden name=username value='{escape(u['username'])}'><button>Remove</button></form></td></tr>"
+        for u in rows("SELECT username, ts FROM users ORDER BY username"))
+    return ("<h2>Logins</h2>" + note
+            + "<form method=post action=/leads/users><input name=username placeholder=Username autocapitalize=none required> "
+              "<input name=password type=password placeholder='Password (6+ characters)' autocomplete=new-password required> "
+              "<button>Add or reset password</button></form>"
+            + (f"<table><tr><th>username</th><th>created</th><th></th></tr>{people}</table>" if people else "<p>No logins yet.</p>"))

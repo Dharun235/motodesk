@@ -5,17 +5,21 @@ import time
 from motodesk import accounts
 
 
-def test_signup_and_login():
-    assert accounts.signup("Ravi", "secret1") is None
-    assert "taken" in accounts.signup("ravi", "other12")
-    assert "Username" in accounts.signup("r", "secret1")
-    assert "Password" in accounts.signup("meena", "123")
+def test_create_reset_remove_and_login():
+    assert accounts.save("Ravi", "secret1") is None
+    assert "Username" in accounts.save("r", "secret1")
+    assert "Password" in accounts.save("meena", "123")
     assert accounts.check("RAVI ", "secret1") and not accounts.check("ravi", "wrong")
     assert not accounts.check("nobody", "secret1")
+    tok = accounts.token("ravi")
+    assert accounts.save("ravi", "newpass1") is None  # reset keeps one account, new password works
+    assert accounts.check("ravi", "newpass1") and not accounts.check("ravi", "secret1")
+    accounts.remove("ravi")
+    assert accounts.user(tok) is None and not accounts.check("ravi", "newpass1")
 
 
 def test_tokens_reject_tampering_and_expiry(monkeypatch):
-    accounts.signup("kavya", "secret1")
+    accounts.save("kavya", "secret1")
     tok = accounts.token("kavya")
     assert accounts.user(tok) == "kavya"
     name, expiry, sig = tok.rsplit(".", 2)
