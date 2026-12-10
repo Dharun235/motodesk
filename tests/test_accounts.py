@@ -7,8 +7,8 @@ from motodesk import accounts
 
 def test_create_reset_remove_and_login():
     assert accounts.save("Ravi", "secret1") is None
-    assert "Username" in accounts.save("r", "secret1")
-    assert "Password" in accounts.save("meena", "123")
+    assert "பயனர் பெயர்" in accounts.save("r", "secret1")
+    assert "கடவுச்சொல்" in accounts.save("meena", "123")
     assert accounts.check("RAVI ", "secret1") and not accounts.check("ravi", "wrong")
     assert not accounts.check("nobody", "secret1")
     tok = accounts.token("ravi")

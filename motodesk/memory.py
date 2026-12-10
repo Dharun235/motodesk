@@ -31,7 +31,7 @@ def summarise(transcript: list[tuple[str, str]]) -> dict:
 
     text = "\n".join(f"{who}: {line.strip()}" for who, line in transcript)
     r = client().models.generate_content(
-        model=MODEL, contents=f"Summarise this two-wheeler showroom phone call for the sales team. Write in English; the call may be in Tamil.\n\n{text}",
+        model=MODEL, contents=f"Summarise this two-wheeler showroom phone call for the sales team. Write every text field in simple Tamil (the owner reads Tamil); keep bike model names as they are.\n\n{text}",
         config=types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA))
     return json.loads(r.text)
 

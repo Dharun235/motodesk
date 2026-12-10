@@ -20,6 +20,7 @@ from motodesk.store import BIKES, SHOWROOM
 
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
+PAUSE_MS = int(os.environ.get("PAUSE_MS", "1300"))  # silence before Maya treats the caller's turn as finished
 LANGUAGE = os.environ.get("LANGUAGE", "ta-IN")  # Tamil only; Gemini Live also supports en-IN, hi-IN
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
@@ -35,6 +36,7 @@ You answer the showroom's phone. Callers ask which bikes are available, prices, 
 How you speak (live phone call):
 - One or two short sentences per turn, then let the caller talk. Ask at most one question at a time.
 - Speak only Tamil: simple, friendly spoken Tamil as people talk in Coimbatore, not formal written Tamil. Keep common English words people use anyway (bike, scooter, on-road, EMI, down payment, service, mileage, test ride, model names). If the caller speaks English or another language, still reply in simple Tamil; if they cannot follow, offer a staff member. Say prices and numbers the way Tamil callers say them, for example "தொண்ணூறாயிரம் ரூபாய்" or "ஒரு லட்சத்து இருபதாயிரம்".
+- Callers mix languages: Tamil with English words (Tanglish), sometimes Hindi, Malayalam, Telugu or Kannada, often in one sentence. Understand all of it and never ask them to switch language. If a caller seems to have stopped mid-sentence, wait or ask them to continue instead of answering a half sentence.
 - Every word you say is Tamil, including short fillers, confirmations and goodbyes. Never say an English sentence, not even "One moment" or "Let me check".
 - Before any tool call, say a few Tamil words like "ஒரு நிமிஷம், பார்த்து சொல்றேன்." so the caller never hears silence.
 - Write free text you put into tools (reason, preferred_time, colour notes) in Tamil, because the caller sees it on their screen; for example reason "தள்ளுபடி பற்றி பேச", preferred_time "வியாழன் இரவு 9 மணி". Dates for bookings stay YYYY-MM-DD and times HH:MM as the tools ask.
@@ -85,6 +87,9 @@ def live_config(phone: str) -> types.LiveConnectConfig:
         tools=TOOLS,
         speech_config=speech,
         input_audio_transcription=types.AudioTranscriptionConfig(),
+        realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
+            end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # people pause mid-sentence to think
+            silence_duration_ms=PAUSE_MS)),
         output_audio_transcription=types.AudioTranscriptionConfig(),
     )
 

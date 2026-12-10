@@ -324,18 +324,18 @@ def leads(request: Request, _: None = Depends(owner)) -> str:
 
     def table(title: str, data: list[dict]) -> str:
         if not data:
-            return f"<h2>{title}</h2><p>None yet.</p>"
-        head = "".join(f"<th>{escape(k)}</th>" for k in data[0])
-        body = "".join("<tr>" + "".join(f"<td>{escape(str(v or ''))}</td>" for v in r.values()) + "</tr>" for r in data)
+            return f"<h2>{title}</h2><p>இன்னும் எதுவும் இல்லை.</p>"
+        head = "".join(f"<th>{escape(sheets.HEADERS.get(k, k))}</th>" for k in data[0])
+        body = "".join("<tr>" + "".join(f"<td>{escape(str(sheets._out(k, v) or ''))}</td>" for k, v in r.items()) + "</tr>" for r in data)
         return f"<h2>{title}</h2><table><tr>{head}</tr>{body}</table>"
 
-    return (f"<html><head><title>{SHOWROOM['name']} leads</title><style>body{{font-family:sans-serif;margin:2em}}"
+    return (f"<html><head><title>{SHOWROOM['name']} வாடிக்கையாளர்கள்</title><style>body{{font-family:sans-serif;margin:2em}}"
             "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}</style></head><body>"
-            f"<h1>{escape(SHOWROOM['name'])}</h1>" + _users_section(request)
-            + table("Test rides", rows("SELECT * FROM test_rides ORDER BY date, slot"))
-            + table("Callback requests", rows("SELECT id, ts, name, contact, reason, preferred_time FROM callbacks ORDER BY id DESC"))
-            + table("Waitlist", rows("SELECT id, ts, name, contact, bike_id, colour FROM waitlist ORDER BY id DESC"))
-            + table("Calls", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
+            f"<html lang=ta><h1>{escape(SHOWROOM.get('name_tamil', SHOWROOM['name']))}</h1>" + _users_section(request)
+            + table("டெஸ்ட் ரைடுகள்", rows("SELECT * FROM test_rides ORDER BY date, slot"))
+            + table("திரும்ப அழைக்க வேண்டியவர்கள்", rows("SELECT id, ts, name, contact, reason, preferred_time FROM callbacks ORDER BY id DESC"))
+            + table("ஸ்டாக் காத்திருப்பு", rows("SELECT id, ts, name, contact, bike_id, colour FROM waitlist ORDER BY id DESC"))
+            + table("அழைப்புகள்", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
             + "</body></html>")
 
 
@@ -343,14 +343,14 @@ def _users_section(request: Request) -> str:
     """Who can log in, plus forms to add, reset, and remove logins."""
     q = request.query_params
     note = (f"<p style='color:#c62828'>{escape(q['error'])}</p>" if "error" in q
-            else f"<p style='color:#0a7d32'>Saved {escape(q['ok'])}.</p>" if "ok" in q else "")
+            else f"<p style='color:#0a7d32'>{escape(q['ok'])} சேமிக்கப்பட்டது.</p>" if "ok" in q else "")
     people = "".join(
         f"<tr><td>{escape(u['username'])}</td><td>{escape(u['ts'] or '')}</td><td><form method=post action=/leads/users "
-        f"onsubmit=\"return confirm('Remove {escape(u['username'])}?')\"><input type=hidden name=action value=remove>"
-        f"<input type=hidden name=username value='{escape(u['username'])}'><button>Remove</button></form></td></tr>"
+        f"onsubmit=\"return confirm('{escape(u['username'])} நீக்கவா?')\"><input type=hidden name=action value=remove>"
+        f"<input type=hidden name=username value='{escape(u['username'])}'><button>நீக்கு</button></form></td></tr>"
         for u in rows("SELECT username, ts FROM users ORDER BY username"))
-    return ("<h2>Logins</h2>" + note
-            + "<form method=post action=/leads/users><input name=username placeholder=Username autocapitalize=none required> "
-              "<input name=password type=password placeholder='Password (6+ characters)' autocomplete=new-password required> "
-              "<button>Add or reset password</button></form>"
-            + (f"<table><tr><th>username</th><th>created</th><th></th></tr>{people}</table>" if people else "<p>No logins yet.</p>"))
+    return ("<h2>உள்நுழைவுகள்</h2>" + note
+            + "<form method=post action=/leads/users><input name=username placeholder='பயனர் பெயர்' autocapitalize=none required> "
+              "<input name=password type=password placeholder='கடவுச்சொல் (6+ எழுத்துகள்)' autocomplete=new-password required> "
+              "<button>சேர் / கடவுச்சொல் மாற்று</button></form>"
+            + (f"<table><tr><th>பயனர் பெயர்</th><th>உருவாக்கிய நேரம்</th><th></th></tr>{people}</table>" if people else "<p>இன்னும் உள்நுழைவு இல்லை.</p>"))

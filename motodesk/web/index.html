@@ -36,19 +36,19 @@
 </head>
 <body>
 <h1>மாயாவிடம் பேசுங்கள்</h1>
-<p class="sub">ஷோரூமின் AI உதவியாளர். பைக், விலை, EMI, exchange பற்றி கேளுங்கள், அல்லது test ride புக் பண்ணுங்கள்.</p>
+<p class="sub">ஷோரூமின் AI உதவியாளர். பைக், விலை, மாதத் தவணை, பழைய வண்டி மாற்றம் பற்றி கேளுங்கள், அல்லது ஓட்டிப் பார்க்க நேரம் புக் பண்ணுங்கள்.</p>
 <form id="auth">
-  <input id="user" placeholder="பயனர் பெயர் (username)" autocomplete="username" autocapitalize="none">
-  <input id="pw" type="password" placeholder="கடவுச்சொல் (password)" autocomplete="current-password">
+  <input id="user" placeholder="பயனர் பெயர்" autocomplete="username" autocapitalize="none">
+  <input id="pw" type="password" placeholder="கடவுச்சொல்" autocomplete="current-password">
   <button id="go">உள்நுழைக</button>
-  <span>Login வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்.</span>
+  <span>உள்நுழைவு வேண்டுமென்றால் ஷோரூமைக் கேளுங்கள்.</span>
 </form>
 <div id="who">உள்நுழைந்தவர்: <b id="me"></b> · <a id="logout">வெளியேறு</a></div>
 <button id="call">அழைப்பைத் தொடங்கு</button><span id="status"></span>
-<div id="handoff">எங்கள் ஊழியரிடம் பேச: <b id="staff"></b><br><a id="dial">இப்போ அழைக்க</a><a id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
+<div id="handoff">எங்கள் ஊழியரிடம் பேச: <b id="staff"></b><br><a id="dial">இப்போ அழைக்க</a><a id="wa" target="_blank" rel="noopener">வாட்ஸ்அப்</a></div>
 <div id="mine"></div>
 <div id="quota"><div class="bar"><span></span></div><p></p></div>
-<form id="type"><input id="text" placeholder="அல்லது இங்கே type பண்ணுங்கள்" autocomplete="off"><button>அனுப்பு</button></form>
+<form id="type"><input id="text" placeholder="அல்லது இங்கே தட்டச்சு செய்யுங்கள்" autocomplete="off"><button>அனுப்பு</button></form>
 <div id="log"></div>
 <small>ஹெட்ஃபோன் போட்டா தெளிவா கேட்கும். உங்க பழைய பேச்சை மாயா ஞாபகம் வச்சிருப்பாங்க.</small>
 
@@ -96,7 +96,7 @@ async function loadQuota() {
   $('#who').style.display = q.username ? 'block' : 'none';
   $('#me').textContent = q.username || '';
   if (q.username) loadMine();
-  const reset = new Date(q.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const reset = new Date(q.resets_at).toLocaleTimeString('ta-IN', { hour: 'numeric', minute: '2-digit' });
   $('#quota .bar span').style.width = `${q.my_percent_left}%`;
   $('#quota').classList.toggle('low', q.my_percent_left < 20);
   $('#quota p').textContent = `இன்றைய பேச்சு நேரம்: ${q.my_minutes_total} நிமிடத்தில் ${q.my_minutes_left} மீதம் · `
@@ -118,12 +118,14 @@ async function loadMine() {
   const list = (title, items, line) => items.length
     ? `<h3>${title}</h3><ul>${items.map(i => `<li>${line(i)}</li>`).join('')}</ul>` : '';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const html = list('உங்கள் test ride-கள்', m.test_rides, (r) => `${esc(r.bike)}: ${esc(r.date)}, ${esc(r.slot)} மணிக்கு`)
-    + list('நீங்கள் கேட்ட callback-கள்', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
-    + list('Stock வரக் காத்திருப்பவை', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
+  const html = list('உங்கள் ஓட்டிப் பார்க்கும் நேரங்கள்', m.test_rides, (r) => `${esc(r.bike)}: ${esc(tamilDate(r.date))}, ${esc(r.slot)} மணிக்கு`)
+    + list('ஷோரூமிலிருந்து உங்களை அழைக்க', m.callbacks, (c) => `${esc(c.reason)}${c.preferred_time ? ` (${esc(c.preferred_time)})` : ''}`)
+    + list('ஸ்டாக் வந்ததும் சொல்ல', m.waitlist, (w) => `${esc(w.bike)}${w.colour ? `, ${esc(w.colour)}` : ''}`);
   $('#mine').innerHTML = html;
   $('#mine').style.display = html ? 'block' : 'none';
 }
+
+const tamilDate = (d) => new Date(`${d}T00:00`).toLocaleDateString('ta-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function showHandoff(phone) {
   $('#staff').textContent = phone;
@@ -186,7 +188,8 @@ $('#auth').onsubmit = async (e) => {
 };
 $('#logout').onclick = () => { delete localStorage.mayaToken; stop(); $('#mine').style.display = 'none'; loadQuota(); };
 loadQuota();
-$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = `மைக் பிரச்சனை: ${e.message}`)));
+$('#call').onclick = () => (ws ? stop() : start().catch((e) => ($('#status').textContent = e.name === 'NotAllowedError'
+  ? 'மைக் அனுமதி தரப்படவில்லை. உலாவி அமைப்பில் மைக்கை அனுமதியுங்கள்.' : 'மைக் வேலை செய்யவில்லை. மீண்டும் முயற்சி பண்ணுங்கள்.')));
 $('#type').onsubmit = (e) => {
   e.preventDefault();
   const t = $('#text').value.trim(); if (!t || !ws) return;

@@ -30,9 +30,9 @@ def save(username: str, password: str) -> str | None:
     """Create an account, or set a new password if it exists. Returns an error message, or None on success."""
     username = clean(username)
     if not USERNAME.match(username):
-        return "Username: 3 to 30 letters, numbers, dots, dashes or underscores."
+        return "பயனர் பெயர்: 3 முதல் 30 ஆங்கில எழுத்துகள், எண்கள், புள்ளி, கோடு அல்லது அடிக்கோடு மட்டும்."
     if len(password) < 6:
-        return "Password: at least 6 characters."
+        return "கடவுச்சொல்: குறைந்தது 6 எழுத்துகள்."
     salt = secrets.token_hex(16)
     if not execute("UPDATE users SET salt=?, pw_hash=? WHERE username=?", salt, _hash(password, salt), username):
         insert("users", username=username, salt=salt, pw_hash=_hash(password, salt))
