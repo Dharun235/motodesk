@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 from html import escape
 from pathlib import Path
@@ -34,6 +35,7 @@ STAFF_PHONE = os.environ.get("STAFF_PHONE", "")
 BIKE_NAMES = {b["id"]: f"{b['brand']} {b['model']}" for b in BIKES}
 HELLO = (f"[The call just connected. Greet the caller warmly in one short Tamil sentence: welcome to {SHOWROOM['name']}, "
          "you are Maya, the AI assistant, and ask which bike they are looking for.]")
+PHONE_BUSY = "மாயா இப்போ அழைப்புகளை எடுக்க முடியாது. கொஞ்ச நேரம் கழிச்சு மீண்டும் அழைங்க."  # spoken by Twilio, then it hangs up
 PAGE = Path(__file__).parent / "web" / "index.html"
 CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "10"))  # per person: keeps a public demo inside free quotas
 PERSON_MINUTES = int(os.environ.get("PERSON_MINUTES", "20"))  # per person per day, so one caller can't use everyone's time
@@ -121,7 +123,6 @@ def page() -> FileResponse:
 @app.websocket("/talk")
 async def talk(ws: WebSocket) -> None:
     """Browser call: binary frames are 16 kHz PCM in / 24 kHz PCM out; text frames are JSON events."""
-    global live_calls
     await ws.accept()
     visitor, username = ws.query_params.get("id", "")[:40], None
     if login_required():  # the page sends its login token as the first message, never in the URL (URLs get logged)
@@ -138,9 +139,12 @@ async def talk(ws: WebSocket) -> None:
         await ws.send_json({"type": "busy", "data": busy})
         await ws.close()
         return
-    live_calls += 1
-    started, day = datetime.now(RESET_TZ), quota_day()
-    limit = min(MAX_CALL_SECONDS, seconds_left(), person_seconds_left(who))
+    with metered(who) as limit:
+        await _talk(ws, visitor, username, who, limit)
+
+
+async def _talk(ws: WebSocket, visitor: str, username: str | None, who: str, limit: int) -> None:
+    """One browser call with Maya, from greeting to hang-up."""
     await ws.send_json({"type": "limit", "data": limit})
     done = asyncio.Event()
 
@@ -161,6 +165,16 @@ async def talk(ws: WebSocket) -> None:
             reader.cancel()
     except WebSocketDisconnect:
         pass
+
+
+@contextmanager
+def metered(who: str):
+    """Count a live call and book its talk time against today's budgets; yields the call's time limit in seconds."""
+    global live_calls
+    live_calls += 1
+    started, day = datetime.now(RESET_TZ), quota_day()
+    try:
+        yield min(MAX_CALL_SECONDS, seconds_left(), person_seconds_left(who))
     finally:
         live_calls -= 1
         talked = (datetime.now(RESET_TZ) - started).total_seconds()
@@ -173,8 +187,8 @@ def limits_note(who: str) -> str:
     reset = datetime.combine(quota_day() + timedelta(days=1), time(), RESET_TZ).astimezone(ZoneInfo("Asia/Kolkata"))
     return (f"Website limits: each person gets {PERSON_MINUTES} minutes of talk and {CALLS_PER_DAY} calls a day, and one call lasts "
             f"at most {MAX_CALL_SECONDS // 60} minutes. This caller has {max(0, CALLS_PER_DAY - calls_today[(quota_day(), who)])} "
-            f"calls left today after this one. Limits reset daily at {reset:%-I:%M %p} India time. A timer on the caller's screen "
-            "counts down this call's time, and the pill at the top shows their minutes left today.")
+            f"calls left today after this one. Limits reset daily at {reset:%-I:%M %p} India time."
+            + ("" if who.startswith("tel:") else " A timer on the caller's screen counts down this call's time, and the pill at the top shows their minutes left today."))
 
 
 def client_ip(conn: Request | WebSocket) -> str:
@@ -263,7 +277,9 @@ def twiml(body: str) -> Response:
 
 @app.post("/voice")
 async def voice(request: Request, params: dict = Depends(verify_http)) -> Response:
-    """Incoming phone call: stream its audio to our /stream socket."""
+    """Incoming phone call: stream its audio to our /stream socket, unless today's limits are used up."""
+    if admit(f"tel:{params.get('From', '')}"):  # the same limits as the web page; they also cap Twilio spend
+        return twiml(f'<Say voice="Google.ta-IN-Standard-A" language="ta-IN">{PHONE_BUSY}</Say><Hangup/>')
     host = request.headers["host"]  # the tunnel/deployment hostname Twilio dialled, so no URL config is needed
     return twiml(f'<Connect><Stream url="wss://{host}/stream">'
                  f'<Parameter name="from" value="{escape(params.get("From", ""))}"/></Stream></Connect>')
@@ -291,20 +307,27 @@ async def stream(ws: WebSocket) -> None:
             ending.update(data)
             await ws.send_json({"event": "mark", "streamSid": sid, "mark": {"name": "end"}})  # echoed once the goodbye has played
 
+    caller = start["start"].get("customParameters", {}).get("from", "")
     try:
-        async with Call(start["start"].get("customParameters", {}).get("from", ""), emit) as call:
-            await call.say(HELLO)
-            while True:
-                msg = await ws.receive_json()
-                if msg["event"] == "media":
-                    await call.audio(audio.twilio_to_gemini(base64.b64decode(msg["media"]["payload"])))
-                elif msg["event"] == "mark" and msg["mark"]["name"] == "end":
-                    await asyncio.to_thread(_finish, call_sid, ending)
-                    break
-                elif msg["event"] == "stop":
-                    break
+        with metered(f"tel:{caller}") as limit:
+            await _phone(ws, caller, call_sid, limit, emit, ending)
     except WebSocketDisconnect:
         pass
+
+
+async def _phone(ws: WebSocket, caller: str, call_sid: str, limit: int, emit, ending: dict) -> None:
+    """One phone call with Maya; ends when Twilio stops the stream or Maya's goodbye has played."""
+    async with Call(caller, emit, max_seconds=limit, about=limits_note(f"tel:{caller}")) as call:
+        await call.say(HELLO)
+        while True:
+            msg = await ws.receive_json()
+            if msg["event"] == "media":
+                await call.audio(audio.twilio_to_gemini(base64.b64decode(msg["media"]["payload"])))
+            elif msg["event"] == "mark" and msg["mark"]["name"] == "end":
+                await asyncio.to_thread(_finish, call_sid, ending)
+                break
+            elif msg["event"] == "stop":
+                break
 
 
 def _finish(call_sid: str, ending: dict) -> None:
