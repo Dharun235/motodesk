@@ -38,14 +38,13 @@ def book():
 
 # The owner reads the sheet in Tamil: tab names, headers and coded values are translated on the way out and back.
 TABS = {"calls": "அழைப்புகள்", "test_rides": "டெஸ்ட் ரைடுகள்", "callbacks": "திரும்ப அழைக்க",
-        "waitlist": "ஸ்டாக் காத்திருப்பு", "users": "பயனர்கள்"}
+        "waitlist": "ஸ்டாக் காத்திருப்பு"}
 HEADERS = {"id": "எண்", "ts": "பதிவு நேரம்", "phone": "அழைத்தவர்", "name": "பெயர்", "interest": "ஆர்வம்",
            "budget": "பட்ஜெட்", "temperature": "வாங்கும் வாய்ப்பு", "summary": "சுருக்கம்",
            "follow_up": "அடுத்து செய்ய வேண்டியது", "transcript": "முழு உரையாடல்", "bike_id": "பைக்", "date": "தேதி",
            "slot": "ரைடு நேரம்", "contact": "தொடர்பு எண்", "reason": "காரணம்", "preferred_time": "விரும்பும் நேரம்",
-           "colour": "நிறம்", "username": "பயனர் பெயர்", "salt": "salt (மாற்ற வேண்டாம்)", "pw_hash": "கடவுச்சொல் குறியீடு (மாற்ற வேண்டாம்)"}
+           "colour": "நிறம்"}
 LEVELS = {"hot": "அதிகம்", "warm": "நடுத்தரம்", "cold": "குறைவு"}
-CALLERS = {"user:": "பயனர்:", "web:": "இணையம்:"}
 _back = {v: k for k, v in HEADERS.items()}
 
 
@@ -53,8 +52,6 @@ def _out(column: str, value):
     """A stored value as the owner should read it."""
     if column == "temperature":
         return LEVELS.get(value, value)
-    if column == "phone" and isinstance(value, str):
-        return next((t + value[len(e):] for e, t in CALLERS.items() if value.startswith(e)), value)
     return value
 
 
@@ -62,8 +59,6 @@ def _in(column: str, value):
     """Undo _out when restoring (old English sheets pass through unchanged)."""
     if column == "temperature":
         return {v: k for k, v in LEVELS.items()}.get(value, value)
-    if column == "phone":
-        return next((e + value[len(t):] for e, t in CALLERS.items() if value.startswith(t)), value)
     return value
 
 

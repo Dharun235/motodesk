@@ -2,7 +2,7 @@
 
 Transport-agnostic: the server feeds caller audio (or text, in text mode) in, and gets events out through
 `emit(kind, data)`: "audio" (24 kHz PCM16), "clear" (caller barged in), "said"/"heard" (transcripts),
-"turn" (Maya finished a turn), "handoff" (web: show the staff number), "end" (hang up or transfer, data says which).
+"turn" (Maya finished a turn), "end" (hang up or transfer, data says which).
 """
 
 import asyncio
@@ -51,8 +51,8 @@ What you know and do:
 - For exchange questions, ask the old bike's model, year, kilometres and condition, then use exchange_estimate. Always give a range and say the final value is after inspection.
 - If a bike or colour is out of stock, offer notify_when_in_stock.
 - Steer gently toward a test ride. Read back name, bike, date, and time and get a clear yes before book_test_ride (set caller_confirmed only then). Resolve "tomorrow" or "Saturday" from today's date. Use my_test_rides, change_test_ride, or cancel_test_ride when they want to check or change one, and confirm the same way.
-- After a booking or a price discussion on a phone call, offer to text the details; call send_sms only if they agree.
-- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer. On a web call you cannot connect calls: never say you are connecting them; say you will show the staff number (transfer_to_staff does that). On a web call ask for their phone number before request_callback or notify_when_in_stock, and repeat it back digit by digit.
+- After a booking or a price discussion, offer to text the details; call send_sms only if they agree.
+- For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer.
 - When the caller is done, say a warm goodbye and call end_call.
 - Every call has a time limit and ends automatically. If asked how long they can talk, call call_time_left and say the exact minutes left; never say there is no limit.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
@@ -189,13 +189,8 @@ class Call:
         if name == "transfer_to_staff":
             if not (staff := os.environ.get("STAFF_PHONE")):
                 return {"error": "No staff number is set up. Offer request_callback instead."}
-            if self.phone.startswith("+"):  # phone line: Twilio dials the salesperson into this call
-                self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}
-                return {"ok": True, "say": "In Tamil, tell the caller you are connecting them to a salesperson now."}
-            asyncio.ensure_future(self.emit("handoff", {"phone": staff}))  # web: the page shows Call / WhatsApp buttons; call goes on
-            return {"ok": True, "say": "Web call: you cannot connect calls from the website. In Tamil, say the staff number is now on "
-                                       "their screen with a Call button and a WhatsApp button, they can call any time, and ask if "
-                                       "they need anything else from you meanwhile. Do not end the call."}
+            self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}  # Twilio dials them in
+            return {"ok": True, "say": "In Tamil, tell the caller you are connecting them to a salesperson now."}
         self.pending = {"action": "end"}
         return {"ok": True, "say": "Say a short goodbye in Tamil."}
 

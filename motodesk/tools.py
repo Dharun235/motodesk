@@ -25,7 +25,7 @@ def _obj(props: dict, required: list[str]) -> dict:
 
 
 CONFIRMED = {"type": "boolean", "description": "True only after you read the details back and the caller said yes"}
-CONTACT = {"type": "string", "description": "Caller's phone number. Leave empty on a phone call (we have it); ask for it on a web call."}
+CONTACT = {"type": "string", "description": "A number to reach the caller on. Leave empty to use the number they are calling from; fill it only if they give another one or their number is hidden."}
 SCHEMAS = [
     {"name": "search_bikes", "description": "Find bikes in the showroom by brand, type, or on-road budget. Use for open questions like 'scooters under 1 lakh'.",
      "parameters": _obj({
@@ -78,7 +78,7 @@ SCHEMAS = [
          "preferred_time": {"type": "string", "description": "e.g. today evening, tomorrow 11 AM"}}, ["name", "reason"])},
     {"name": "send_sms", "description": "Text the caller a short summary (bike, price, booking, address). Offer it; send only if they agree.",
      "parameters": _obj({"text": {"type": "string", "description": "Under 300 characters, plain text"}}, ["text"])},
-    {"name": "transfer_to_staff", "description": "Hand the caller to a salesperson now. Phone call: connects them. Web call: shows the staff number on their screen with Call and WhatsApp buttons (the call continues). If it fails, use request_callback.",
+    {"name": "transfer_to_staff", "description": "Put the caller through to a salesperson now. If it fails, use request_callback.",
      "parameters": _obj({"reason": {"type": "string"}}, ["reason"])},
     {"name": "end_call", "description": "Hang up after saying goodbye, when the caller is done.",
      "parameters": _obj({}, [])},
@@ -278,9 +278,9 @@ def request_callback(phone: str, name: str, reason: str, contact: str = "", pref
 
 
 def send_sms(phone: str, text: str) -> dict:
-    """Text the caller; web callers have no number, so Maya offers a callback instead."""
+    """Text the caller at the number they are calling from."""
     if not phone.startswith("+"):
-        return {"error": "Cannot text a web caller. Offer a callback instead, or tell them the details to note down."}
+        return {"error": "Their number is hidden, so you cannot text them. Tell them the details to note down."}
     _sms(phone, text)
     return {"sent": True}
 
@@ -325,12 +325,8 @@ async def run(name: str, args: dict, phone: str) -> dict | list:
 def caller_context(phone: str) -> str:
     """What Maya knows about this caller before they speak."""
     history = caller_history(phone)
-    if phone.startswith("+"):
-        channel = "Phone call; you have their number."
-    elif phone.startswith("user:"):
-        channel = f"Web call from logged-in user '{phone[5:]}' (a username, maybe not their real name); you do not have their number."
-    else:
-        channel = "Web call; you do not have their number."
+    channel = ("You have the number they are calling from." if phone.startswith("+")
+               else "Their number is hidden: ask for one before request_callback or notify_when_in_stock, and repeat it back digit by digit.")
     if not history:
         return f"{channel} New caller."
     return (f"{channel} Returning caller. What we remember (newest first): " + json.dumps(history, ensure_ascii=False)

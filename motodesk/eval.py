@@ -47,7 +47,7 @@ async def run(name: str, turns: list[str], n: int) -> tuple[list[str], str]:
         elif kind in ("turn", "end"):
             turn.set()
 
-    async with Call(f"web:eval-{n}", emit, remember=False) as call:
+    async with Call(f"eval-{n}", emit, remember=False) as call:
         for line in ["[The call just connected. Greet the caller in one sentence.]", *turns]:
             turn.clear()
             await call.say(line)

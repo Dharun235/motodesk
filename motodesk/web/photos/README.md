@@ -1,3 +1,0 @@
-Put showroom photos here (.jpg, .png or .webp). They appear on the talk page: the first file by name is the
-header background, and all of them show in the "எங்கள் ஷோரூம்" gallery. Name them 01-front.jpg, 02-bikes.jpg, ...
-so you control the order. Keep each under ~500 KB (phone photos can be resized first).

@@ -1,6 +1,6 @@
 # MotoDesk
 
-**A voice AI front desk for multi-brand bike showrooms.** Tap "Talk to Maya" on the showroom's page (or call its number) and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Tamil (set `LANGUAGE` to switch; Gemini Live also supports English and Hindi).
+**A voice AI front desk for multi-brand bike showrooms.** Call the showroom's number and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Tamil (set `LANGUAGE` to switch; Gemini Live also supports English and Hindi).
 
 Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 (The Voice AI Agent).
 
@@ -24,13 +24,12 @@ A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Is Acti
 | "Send me that" | `send_sms` (phone line only) |
 | (after every call) | **Memory:** Gemini writes a summary (name, interest, budget, hot/warm/cold, follow-up). Next time that caller rings, Maya picks up where they left off. |
 
-The owner manages logins and sees call summaries, test rides, callback requests and the waitlist at `/leads`.
+The owner sees call summaries, test rides, callback requests and the waitlist at `/leads` and in a Google Sheet.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    Browser((Browser<br/>Talk to Maya)) -- "WebSocket /talk<br/>16 kHz PCM" --> App[FastAPI app]
     Phone((Phone caller)) -- PSTN --> Twilio[Twilio number] -- "Media Streams /stream<br/>8 kHz mu-law" --> App
     App <-- "Live API: audio both ways,<br/>function calling, barge-in" --> Live[Gemini Live]
     App --- DB[(showroom.json, knowledge.md<br/>SQLite: calls, test rides)]
@@ -38,34 +37,31 @@ flowchart LR
 ```
 
 - **Gemini Live** is speech-to-speech: it hears the caller, detects when they stop or interrupt, calls our tools, and speaks the answer, in any of 70+ languages. One model, no separate STT/TTS.
-- **Two doors, one brain.** The browser page streams mic audio straight to our server (free, works on any phone browser). A Twilio phone number uses **Media Streams**; `motodesk/audio.py` converts its 8 kHz mu-law to Gemini's PCM and back. Both feed the same `Call`.
-- **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears audio already queued in the browser or at Twilio.
-- **Hang-up and transfer** wait until the goodbye has actually played (browser: playback queue; phone: a Media Streams `mark`), then the phone call is redirected to `<Dial>` or `<Hangup/>`.
+- **The call path:** a caller dials the Twilio number; Twilio posts to `/voice`, which answers with `<Connect><Stream>`, so the call's audio flows over a WebSocket to `/stream`. `motodesk/audio.py` converts Twilio's 8 kHz mu-law to Gemini's PCM and back.
+- **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears the audio already queued at Twilio.
+- **Hang-up and transfer** wait until the goodbye has actually played (a Media Streams `mark`), then the call is redirected to `<Dial>` (the salesperson) or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
 - **Guard rails:**
-  - Optional logins: with `REQUIRE_LOGIN=1`, only people the owner has given a username and password can talk to Maya. The owner adds, resets and removes logins in the *Logins* section of `/leads`; there is no public sign-up. Passwords are salted scrypt hashes; logins are signed tokens (`SESSION_SECRET`) sent over the socket, never in a URL; failed sign-ins are capped per IP. Memory, bookings and limits follow the account. Logged-in users see their upcoming test rides, callback requests and waitlist on the page.
-  - Staff handoff (`STAFF_PHONE`): on a phone line Maya puts the caller through; on the web she ends the call and the page shows *Call now* and *WhatsApp* buttons for the staff number.
+  - Staff handoff (`STAFF_PHONE`): Maya puts the caller through to a salesperson.
   - Bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`); only the caller who booked can change one.
-  - Limits that keep usage inside free quotas, all shown on the page: per call (`MAX_CALL_SECONDS`), per person per day (`PERSON_MINUTES`, `CALLS_PER_DAY`; a person is one browser), site-wide per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`).
+  - Limits that keep usage inside Gemini's free tier and the Twilio budget: per call (`MAX_CALL_SECONDS`), per caller per day (`PERSON_MINUTES`, `CALLS_PER_DAY`), all callers per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`). Over a limit, the caller hears a short Tamil message and the call ends. Maya knows the limits and the time left in the call.
   - Twilio signature checks, no full phone numbers in logs, dashboard behind a password.
 
 | File | Role |
 |---|---|
-| `motodesk/app.py` | `/` talk page, `/talk` browser socket, `/voice` + `/stream` Twilio phone line, `/leads` dashboard |
+| `motodesk/app.py` | `/voice` + `/stream` Twilio phone line, call limits, `/leads` dashboard, `/` shows the number |
 | `motodesk/agent.py` | One call: persona and knowledge prompt, Gemini Live session, tools, barge-in, end/transfer |
 | `motodesk/memory.py` | Post-call summary stored per caller; read back at the next call |
 | `motodesk/audio.py` | mu-law and sample-rate conversion for the phone line |
 | `motodesk/tools.py` | Search, recommend, details, EMI, exchange, test rides, waitlist, callbacks, SMS |
 | `motodesk/eval.py` | Scripted calls against the real model |
 | `motodesk/store.py` | Showroom JSON + SQLite (calls, test rides, callbacks, waitlist) |
-| `motodesk/accounts.py` | Sign-up, password hashing, signed login tokens |
 | `motodesk/sheets.py` | Mirrors those tables to Google Sheets and restores them at startup |
-| `motodesk/web/index.html` | The Talk to Maya page |
 | `data/` | `showroom.json` (sample stock and prices), `knowledge.md` (researched domain facts) |
 
 ## Run it
 
-Needs Python 3.12+, [uv](https://docs.astral.sh/uv/) and a **free** Gemini API key (https://aistudio.google.com/apikey). Twilio is optional: only the phone number needs it.
+Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), a **free** Gemini API key (https://aistudio.google.com/apikey) and a Twilio account with a voice number.
 
 ```bash
 uv sync
@@ -78,22 +74,14 @@ cp .env.example .env   # set GEMINI_API_KEY
 uv run motodesk-chat
 ```
 
-**2. Talk to Maya in your browser** (free):
-
-```bash
-uv run uvicorn motodesk.app:app --port 8080
-```
-
-Open http://localhost:8080 and press *Start call*. Headphones help.
-
-**3. Share it publicly / add a phone number:**
+**2. Call it from a real phone, running on your laptop:**
 
 ```bash
 brew install cloudflared   # once
 uv run motodesk-dev
 ```
 
-This opens a free cloudflared tunnel and prints a public `https://…trycloudflare.com` link anyone can open on their phone. If `TWILIO_PHONE_NUMBER` is set, it also points that number's voice webhook at the tunnel. Dashboard: `/leads` (any username, `DASHBOARD_PASSWORD`).
+This opens a free cloudflared tunnel, points `TWILIO_PHONE_NUMBER`'s voice webhook at it, and starts the server. Call the number. Dashboard: the printed link + `/leads` (any username, `DASHBOARD_PASSWORD`).
 
 **Tests:** `uv run pytest -q` (offline; Gemini Live is replaced by a scripted session).
 
@@ -102,8 +90,9 @@ This opens a free cloudflared tunnel and prints a public `https://…trycloudfla
 ## Host it for free
 
 1. **Storage in Google Sheets** (survives restarts; the owner reads leads in the Sheets app). In Google Cloud Console: create a project, enable the *Google Sheets API*, create a *service account*, add a JSON key. Create an empty Google Sheet and share it with the service account's `client_email` as Editor. Set `GOOGLE_SERVICE_ACCOUNT_JSON` (the key file's contents on one line) and `SHEET_ID` (the long id in the sheet's URL). Tabs `calls`, `test_rides`, `callbacks`, `waitlist` are created on first write.
-2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`). You get `https://motodesk-….onrender.com`.
-3. **Keep it awake.** Free services sleep after 15 idle minutes and take about a minute to wake. A free cron-job.org job that opens `/health` every 10 minutes keeps it ready.
+2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `STAFF_PHONE`). You get `https://motodesk-….onrender.com`.
+3. **Point the number at it.** In the Twilio console, open the number and set *A call comes in* to Webhook `https://motodesk-….onrender.com/voice`, HTTP POST.
+4. **Keep it awake.** Free services sleep after 15 idle minutes and take about a minute to wake. A free cron-job.org job that opens `/health` every 10 minutes keeps it ready.
 
 ## Use it for your showroom
 
@@ -111,7 +100,7 @@ Edit `data/showroom.json` (name, address, hours, slots, loan rate, offers, bikes
 
 ## Cost
 
-Gemini's free tier covers the Live voice model and summaries (with daily limits; Google may use free-tier data to improve its models). The browser channel and cloudflared tunnel are free. A Twilio phone number costs per minute, only if you add one.
+Gemini's free tier covers the Live voice model and summaries (with daily limits; Google may use free-tier data to improve its models). Render, Google Sheets and cloudflared are free. Twilio charges for the number each month and per call minute; the daily limits cap that spend.
 
 ## Notes
 

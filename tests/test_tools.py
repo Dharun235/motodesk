@@ -45,18 +45,18 @@ def test_returning_caller_is_recognised():
     insert("calls", phone="+919999", name="Ravi", interest="Ntorq 125", summary="Asked about Ntorq EMI.")
     assert "Returning caller" in tools.caller_context("+919999")
     assert tools.caller_context("+910000").endswith("New caller.")
-    assert "do not have their number" in tools.caller_context("web:abc")
+    assert "number is hidden" in tools.caller_context("anonymous")
 
 
 def test_only_the_booker_can_change_or_cancel():
     day = (date.today() + timedelta(days=2)).isoformat()
-    ride = tools.book_test_ride("web:a", "Kavya", "Ntorq", day, "15:00", caller_confirmed=True)["booking_id"]
-    assert tools.my_test_rides("web:a")["test_rides"][0]["booking_id"] == ride
-    assert "error" in tools.cancel_test_ride("web:b", ride, caller_confirmed=True)
-    assert "error" in tools.change_test_ride("web:a", ride, day, "16:00")  # not confirmed
-    assert tools.change_test_ride("web:a", ride, day, "16:00", caller_confirmed=True)["slot"] == "16:00"
-    assert tools.cancel_test_ride("web:a", ride, caller_confirmed=True) == {"cancelled": True}
-    assert "error" in tools.my_test_rides("web:a")
+    ride = tools.book_test_ride("hidden-a", "Kavya", "Ntorq", day, "15:00", caller_confirmed=True)["booking_id"]
+    assert tools.my_test_rides("hidden-a")["test_rides"][0]["booking_id"] == ride
+    assert "error" in tools.cancel_test_ride("hidden-b", ride, caller_confirmed=True)
+    assert "error" in tools.change_test_ride("hidden-a", ride, day, "16:00")  # not confirmed
+    assert tools.change_test_ride("hidden-a", ride, day, "16:00", caller_confirmed=True)["slot"] == "16:00"
+    assert tools.cancel_test_ride("hidden-a", ride, caller_confirmed=True) == {"cancelled": True}
+    assert "error" in tools.my_test_rides("hidden-a")
 
 
 def test_recommend_fits_need_and_budget():
@@ -77,9 +77,9 @@ def test_exchange_estimate_falls_with_age_and_condition():
 
 
 def test_waitlist_callback_and_sms_need_a_number_on_web():
-    assert "error" in tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Decent Blue")  # in stock already
-    assert "error" in tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Rebel Red")  # no number yet
-    assert tools.notify_when_in_stock("web:x", "Activa", "Meena", colour="Rebel Red", contact="9876543210")["waitlisted"]
+    assert "error" in tools.notify_when_in_stock("hidden-x", "Activa", "Meena", colour="Decent Blue")  # in stock already
+    assert "error" in tools.notify_when_in_stock("hidden-x", "Activa", "Meena", colour="Rebel Red")  # no number yet
+    assert tools.notify_when_in_stock("hidden-x", "Activa", "Meena", colour="Rebel Red", contact="9876543210")["waitlisted"]
     assert tools.request_callback("+919000", "Arun", "discount on Classic")["callback_requested"]
-    assert "error" in tools.request_callback("web:x", "Arun", "discount")
-    assert "error" in tools.send_sms("web:x", "hello")
+    assert "error" in tools.request_callback("hidden-x", "Arun", "discount")
+    assert "error" in tools.send_sms("hidden-x", "hello")

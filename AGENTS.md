@@ -20,14 +20,13 @@ Rules for any human or AI agent writing code in this repo.
 - Showroom data lives in `data/showroom.json`. Code never hardcodes bikes, prices, or business facts.
 
 ## Layout
-- `motodesk/app.py`    HTTP + WebSocket routes (talk page, browser socket, Twilio Media Streams, leads).
+- `motodesk/app.py`    Twilio webhook + Media Streams socket, call limits, leads dashboard.
 - `motodesk/agent.py`  One call: Gemini Live session, interruptions, tool dispatch, end/transfer.
 - `motodesk/memory.py` Post-call summaries = caller memory.
 - `motodesk/audio.py`  mu-law / resampling for the phone line.
 - `motodesk/eval.py`   Scripted calls against the real model (`uv run motodesk-eval`).
 - `motodesk/tools.py`  Tool schemas and implementations.
 - `motodesk/store.py`  Showroom data + SQLite (calls, test rides, callbacks, waitlist).
-- `motodesk/accounts.py` Logins created by the owner on /leads: scrypt hashes, signed tokens.
 - `motodesk/sheets.py` Google Sheets mirror of those tables (free-host persistence).
 - `motodesk/cli.py`    Text-mode chat with the same agent, for cheap iteration.
 - `motodesk/dev.py`    One-command phone testing: tunnel, Twilio webhook, server.
