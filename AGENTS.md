@@ -20,7 +20,9 @@ Rules for any human or AI agent writing code in this repo.
 - Showroom data lives in `data/showroom.json`. Code never hardcodes bikes, prices, or business facts.
 
 ## Layout
-- `motodesk/app.py`    Twilio webhook + Media Streams socket, call limits, leads dashboard.
+- `motodesk/app.py`    Mounts the Twilio Agent Connect phone routes; leads dashboard.
+- `motodesk/voice.py`  Agent Connect voice provider: Media Stream <-> Gemini Live `Call`.
+- `motodesk/limits.py` Daily call limits.
 - `motodesk/agent.py`  One call: Gemini Live session, interruptions, tool dispatch, end/transfer.
 - `motodesk/memory.py` Post-call summaries = caller memory.
 - `motodesk/audio.py`  mu-law / resampling for the phone line.

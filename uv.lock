@@ -912,6 +912,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "twilio" },
+    { name = "twilio-agent-connect", extra = ["server"] },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -931,6 +932,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "twilio", specifier = ">=9.0" },
+    { name = "twilio-agent-connect", extras = ["server"], specifier = ">=2.4,<2.5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
@@ -1678,6 +1680,27 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d7/c3/936d593eee6db0db318c6b3d37727513394eef1014b078a6d550c5a67731/twilio-9.14.0.tar.gz", hash = "sha256:a145d2ffc9da69b6604c01b5e52a86c5eddeddd8a3d8a6f827858e8b420f380d", size = 1823515, upload-time = "2026-12-03T13:02:05.217Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4c/14/a0d29f7a3f38737964b30f513a444c682c64f08d8918dac15bb8f03d3ead/twilio-9.14.0-py2.py3-none-any.whl", hash = "sha256:ad8a10de9036a0dbb2392cd04a78cfe5ae5e386424c4163217bdc0809fd378e6", size = 2535022, upload-time = "2026-12-03T13:02:02.759Z" },
+]
+
+[[package]]
+name = "twilio-agent-connect"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "twilio" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/98/2b0ea17f2f06c17d075d9f2e1ca49047e17232368fb07c9029056c2c738e/twilio_agent_connect-2.4.0.tar.gz", hash = "sha256:56f9eefde7a7ecabb0b5644f3a80dae3ab8a213e0ea2458d5fbd63eb6bdf9a2d", size = 125274, upload-time = "2026-09-10T17:21:49.025Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9a/86/3fa44acb6be8a7f8f6181e9007ba59ea3ae0295ba77821d4fda3fe0b9ce7/twilio_agent_connect-2.4.0-py3-none-any.whl", hash = "sha256:80ed75b0a0309742067f865c25d0b2d548175aa21a91f2e329dd2d8d698430f4", size = 170398, upload-time = "2026-09-10T17:21:47.489Z" },
+]
+
+[package.optional-dependencies]
+server = [
+    { name = "fastapi" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [[package]]

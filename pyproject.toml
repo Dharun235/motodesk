@@ -13,6 +13,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "python-multipart>=0.0.9",
     "twilio>=9.0",
+    "twilio-agent-connect[server]>=2.4,<2.5",
     "uvicorn[standard]>=0.30",
 ]
 

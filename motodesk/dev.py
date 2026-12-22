@@ -25,20 +25,21 @@ def open_tunnel() -> tuple[subprocess.Popen, str]:
 
 
 def point_number(host: str) -> None:
-    """Set the Twilio number's voice webhook to https://host/voice."""
+    """Set the Twilio number's voice webhook to https://host/twiml (Agent Connect's inbound-call route)."""
     client = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
     number = os.environ["TWILIO_PHONE_NUMBER"]
     matches = client.incoming_phone_numbers.list(phone_number=number)
     if not matches:
         raise SystemExit(f"{number} is not a number on this Twilio account")
-    matches[0].update(voice_url=f"https://{host}/voice", voice_method="POST")
-    print(f"[dev] phone {number} -> https://{host}/voice")
+    matches[0].update(voice_url=f"https://{host}/twiml", voice_method="POST")
+    print(f"[dev] phone {number} -> https://{host}/twiml")
 
 
 def main() -> None:
     load_dotenv()
     tunnel, host = open_tunnel()
     try:
+        os.environ["TWILIO_VOICE_PUBLIC_DOMAIN"] = host  # where Agent Connect points Twilio's audio stream and outbound calls
         print(f"[dev] talk to Maya: https://{host}/   dashboard: https://{host}/leads")
         if os.environ.get("TWILIO_PHONE_NUMBER", "").startswith("+") and len(os.environ["TWILIO_PHONE_NUMBER"]) > 8:
             point_number(host)

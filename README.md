@@ -30,14 +30,14 @@ The owner sees call summaries, test rides, callback requests and the waitlist at
 
 ```mermaid
 flowchart LR
-    Phone((Phone caller)) -- PSTN --> Twilio[Twilio number] -- "Media Streams /stream<br/>8 kHz mu-law" --> App
+    Phone((Phone caller)) -- PSTN --> Twilio[Twilio number] -- "Agent Connect /twiml + /ws<br/>8 kHz mu-law" --> App
     App <-- "Live API: audio both ways,<br/>function calling, barge-in" --> Live[Gemini Live]
     App --- DB[(showroom.json, knowledge.md<br/>SQLite: calls, test rides)]
     App -. after call .-> Sum[Gemini Flash-Lite<br/>call summary = memory]
 ```
 
 - **Gemini Live** is speech-to-speech: it hears the caller, detects when they stop or interrupt, calls our tools, and speaks the answer, in any of 70+ languages. One model, no separate STT/TTS.
-- **The call path:** a caller dials the Twilio number; Twilio posts to `/voice`, which answers with `<Connect><Stream>`, so the call's audio flows over a WebSocket to `/stream`. `motodesk/audio.py` converts Twilio's 8 kHz mu-law to Gemini's PCM and back.
+- **The call path:** built on [Twilio Agent Connect](https://www.twilio.com/docs/conversations/agent-connect) (TAC). A caller dials the Twilio number; Twilio posts to TAC's `/twiml`, which answers with `<Connect><Stream>`, so the call's audio flows over TAC's `/ws` WebSocket to MotoDesk's TAC voice provider (`motodesk/voice.py`), which bridges it to Gemini Live. Both routes reject requests without a valid Twilio signature. Calls Maya places go out through the same channel. `motodesk/audio.py` converts Twilio's 8 kHz mu-law to Gemini's PCM and back.
 - **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears the audio already queued at Twilio.
 - **Hang-up and transfer** wait until the goodbye has actually played (a Media Streams `mark`), then the call is redirected to `<Dial>` (the salesperson) or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
@@ -49,7 +49,10 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `motodesk/app.py` | `/voice` + `/stream` Twilio phone line, call limits, `/leads` dashboard, `/` shows the number |
+| `motodesk/app.py` | Mounts the Agent Connect phone routes, `/leads` dashboard, `/` shows the number |
+| `motodesk/voice.py` | Twilio Agent Connect voice provider: Media Stream <-> one Gemini Live `Call`, greeting, hang-up/transfer |
+| `motodesk/limits.py` | Daily call limits per caller and in total |
+| `motodesk/phone.py` | `motodesk-phone point` (set the number's webhook) and `motodesk-phone call +91…` (Maya calls out) |
 | `motodesk/agent.py` | One call: persona and knowledge prompt, Gemini Live session, tools, barge-in, end/transfer |
 | `motodesk/memory.py` | Post-call summary stored per caller; read back at the next call |
 | `motodesk/audio.py` | mu-law and sample-rate conversion for the phone line |
@@ -90,8 +93,8 @@ This opens a free cloudflared tunnel, points `TWILIO_PHONE_NUMBER`'s voice webho
 ## Host it for free
 
 1. **Storage in Google Sheets** (survives restarts; the owner reads leads in the Sheets app). In Google Cloud Console: create a project, enable the *Google Sheets API*, create a *service account*, add a JSON key. Create an empty Google Sheet and share it with the service account's `client_email` as Editor. Set `GOOGLE_SERVICE_ACCOUNT_JSON` (the key file's contents on one line) and `SHEET_ID` (the long id in the sheet's URL). Tabs `calls`, `test_rides`, `callbacks`, `waitlist` are created on first write.
-2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `STAFF_PHONE`). You get `https://motodesk-….onrender.com`.
-3. **Point the number at it.** With the Twilio keys in `.env`, run `uv run motodesk-phone point` (or in the console set *A call comes in* to Webhook `https://motodesk-….onrender.com/voice`, HTTP POST). `uv run motodesk-phone call +91…` has Maya ring someone instead, which is free for them to answer.
+2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY`, `TWILIO_API_SECRET`, `TWILIO_PHONE_NUMBER`, `STAFF_PHONE`). You get `https://motodesk-….onrender.com`.
+3. **Point the number at it.** With the Twilio keys in `.env`, run `uv run motodesk-phone point` (or in the console set *A call comes in* to Webhook `https://motodesk-….onrender.com/twiml`, HTTP POST). `uv run motodesk-phone call +91…` has Maya ring someone instead, which is free for them to answer.
 4. **Keep it awake.** Free services sleep after 15 idle minutes and take about a minute to wake. A free cron-job.org job that opens `/health` every 10 minutes keeps it ready.
 
 ## Use it for your showroom
