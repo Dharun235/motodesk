@@ -131,11 +131,13 @@ def twiml(body: str) -> Response:
 @app.post("/voice")
 async def voice(request: Request, params: dict = Depends(verify_http)) -> Response:
     """Incoming phone call: stream its audio to our /stream socket, unless today's limits are used up."""
-    if not admit(params.get("From", "")):
+    # Maya calling out (motodesk-phone call): the person is the one we rang, not our own number
+    caller = params.get("To", "") if params.get("Direction", "").startswith("outbound") else params.get("From", "")
+    if not admit(caller):
         return twiml(f'<Say voice="Google.ta-IN-Standard-A" language="ta-IN">{PHONE_BUSY}</Say><Hangup/>')
     host = request.headers["host"]  # the tunnel/deployment hostname Twilio dialled, so no URL config is needed
     return twiml(f'<Connect><Stream url="wss://{host}/stream">'
-                 f'<Parameter name="from" value="{escape(params.get("From", ""))}"/></Stream></Connect>')
+                 f'<Parameter name="from" value="{escape(caller)}"/></Stream></Connect>')
 
 
 @app.websocket("/stream")

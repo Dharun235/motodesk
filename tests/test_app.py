@@ -13,6 +13,11 @@ def test_voice_returns_stream_twiml():
     assert '<Stream url="wss://testserver/stream">' in r.text and 'value="+15550001111"' in r.text
 
 
+def test_voice_outbound_call_is_about_the_person_we_rang():
+    r = client.post("/voice", data={"From": "+19895642448", "To": "+919800000003", "Direction": "outbound-api"})
+    assert 'value="+919800000003"' in r.text
+
+
 def test_voice_refuses_callers_over_their_daily_limit(monkeypatch):
     monkeypatch.setattr(app_module, "person_seconds", app_module.Counter({(app_module.quota_day(), "+15550002222"): 10**6}))
     r = client.post("/voice", data={"From": "+15550002222"})

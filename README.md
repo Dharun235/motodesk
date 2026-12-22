@@ -91,7 +91,7 @@ This opens a free cloudflared tunnel, points `TWILIO_PHONE_NUMBER`'s voice webho
 
 1. **Storage in Google Sheets** (survives restarts; the owner reads leads in the Sheets app). In Google Cloud Console: create a project, enable the *Google Sheets API*, create a *service account*, add a JSON key. Create an empty Google Sheet and share it with the service account's `client_email` as Editor. Set `GOOGLE_SERVICE_ACCOUNT_JSON` (the key file's contents on one line) and `SHEET_ID` (the long id in the sheet's URL). Tabs `calls`, `test_rides`, `callbacks`, `waitlist` are created on first write.
 2. **Render free web service.** On render.com: *New > Blueprint*, pick this repo; `render.yaml` sets everything except the secrets (`GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `SHEET_ID`, `DASHBOARD_PASSWORD`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `STAFF_PHONE`). You get `https://motodesk-….onrender.com`.
-3. **Point the number at it.** In the Twilio console, open the number and set *A call comes in* to Webhook `https://motodesk-….onrender.com/voice`, HTTP POST.
+3. **Point the number at it.** With the Twilio keys in `.env`, run `uv run motodesk-phone point` (or in the console set *A call comes in* to Webhook `https://motodesk-….onrender.com/voice`, HTTP POST). `uv run motodesk-phone call +91…` has Maya ring someone instead, which is free for them to answer.
 4. **Keep it awake.** Free services sleep after 15 idle minutes and take about a minute to wake. A free cron-job.org job that opens `/health` every 10 minutes keeps it ready.
 
 ## Use it for your showroom
