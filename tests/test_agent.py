@@ -95,6 +95,11 @@ def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
     assert "error" in results[0][0] and "error" in results[1][0]
 
 
+def test_browser_callers_are_not_offered_a_text():
+    assert "never offer to text" in agent.live_config("client:web-1").system_instruction
+    assert "never offer to text" not in agent.live_config("+919800000000").system_instruction
+
+
 def test_transfer_puts_caller_through_after_the_goodbye(monkeypatch):
     monkeypatch.setenv("STAFF_PHONE", "+919800000000")
     script = [[tool_call("transfer_to_staff", reason="discount"), content(turn_complete=True)],

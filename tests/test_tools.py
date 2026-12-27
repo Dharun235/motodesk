@@ -83,3 +83,10 @@ def test_waitlist_callback_and_sms_need_a_number_on_web():
     assert tools.request_callback("+919000", "Arun", "discount on Classic")["callback_requested"]
     assert "error" in tools.request_callback("hidden-x", "Arun", "discount")
     assert "error" in tools.send_sms("hidden-x", "hello")
+
+
+def test_a_text_is_only_called_sent_when_twilio_took_it(monkeypatch):
+    monkeypatch.setattr(tools, "_sms", lambda to, body: False)
+    assert "error" in tools.send_sms("+919000", "hello")
+    monkeypatch.setattr(tools, "_sms", lambda to, body: True)
+    assert tools.send_sms("+919000", "hello") == {"sent": True}

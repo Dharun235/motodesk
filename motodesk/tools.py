@@ -281,7 +281,8 @@ def send_sms(phone: str, text: str) -> dict:
     """Text the caller at the number they are calling from."""
     if not phone.startswith("+"):
         return {"error": "Their number is hidden, so you cannot text them. Tell them the details to note down."}
-    _sms(phone, text)
+    if not _sms(phone, text):
+        return {"error": "The text did not go through. Say so, and tell them the details to note down."}
     return {"sent": True}
 
 
@@ -290,17 +291,19 @@ def _today() -> str:
     return date.today().isoformat()
 
 
-def _sms(to: str, body: str) -> None:
-    """Send one SMS via Twilio; skipped when Twilio isn't configured or funded."""
+def _sms(to: str, body: str) -> bool:
+    """Send one SMS via Twilio and say whether Twilio took it; skipped when Twilio isn't configured."""
     sid, token, sender = (os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"))
     if not (sid and token and sender and to.startswith("+")):
         print(f"[sms skipped -> ...{to[-4:]}] {body}")
-        return
+        return False
     from twilio.rest import Client
     try:
         Client(sid, token).messages.create(to=to, from_=sender, body=body)
+        return True
     except Exception as e:  # no balance or unverified number must not break a booking mid-call
         print(f"[sms failed -> ...{to[-4:]}] {e!r}")
+        return False
 
 
 def notify_owner(body: str) -> None:

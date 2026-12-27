@@ -91,6 +91,8 @@ def client() -> genai.Client:
 def live_config(phone: str, about: str = "") -> types.LiveConnectConfig:
     """Session config: persona + knowledge + what we remember about this caller + facts about this call (`about`)."""
     context = f"Today is {date.today():%A %d %B %Y}. {tools.caller_context(phone)} {about}".strip()
+    if not phone.startswith("+"):
+        context += " This caller has no phone number we can text, so never offer to text them anything."
     voice = types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)) if VOICE else None
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
