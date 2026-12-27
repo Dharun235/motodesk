@@ -43,7 +43,7 @@ HEADERS = {"id": "எண்", "ts": "பதிவு நேரம்", "phone": 
            "budget": "பட்ஜெட்", "temperature": "வாங்கும் வாய்ப்பு", "summary": "சுருக்கம்",
            "follow_up": "அடுத்து செய்ய வேண்டியது", "transcript": "முழு உரையாடல்", "bike_id": "பைக்", "date": "தேதி",
            "slot": "ரைடு நேரம்", "contact": "தொடர்பு எண்", "reason": "காரணம்", "preferred_time": "விரும்பும் நேரம்",
-           "colour": "நிறம்"}
+           "colour": "நிறம்", "language": "மொழி"}
 LEVELS = {"hot": "அதிகம்", "warm": "நடுத்தரம்", "cold": "குறைவு"}
 _back = {v: k for k, v in HEADERS.items()}
 

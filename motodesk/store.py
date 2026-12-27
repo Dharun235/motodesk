@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS waitlist (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, phone TEXT, name TEXT, contact TEXT,
   bike_id TEXT, colour TEXT);
 """)
+if "language" not in {c["name"] for c in DB.execute("PRAGMA table_info(calls)")}:  # databases from before Maya was multilingual
+    DB.execute("ALTER TABLE calls ADD COLUMN language TEXT")
 TABLES = ["calls", "test_rides", "callbacks", "waitlist"]
 
 
@@ -89,6 +91,6 @@ def rows(sql: str, *args) -> list[dict]:
 
 def caller_history(phone: str) -> list[dict]:
     """What we remember about a caller: recent call summaries and test rides, newest first."""
-    calls = rows("SELECT ts, name, interest, summary, follow_up FROM calls WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
+    calls = rows("SELECT ts, language, name, interest, summary, follow_up FROM calls WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
     rides = rows("SELECT ts, bike_id, date, slot FROM test_rides WHERE phone=? ORDER BY id DESC LIMIT 3", phone)
     return [{"call": r} for r in calls] + [{"test_ride": r} for r in rides]

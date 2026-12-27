@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#dfe6ea">
+<link rel="icon" href="/static/icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Mukta+Malar:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<title>MotoDesk: call Maya</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2.19.2/dist/twilio.min.js" crossorigin="anonymous"
+  integrity="sha384-thJvJ82wD+DqPAmv2BEiCAf7BGrG2q+uaBP+MkzHGg0iTGaeR4SrAgEB+Z7xxds9"></script>
+<style>
+  main { max-width: 1160px; margin: 0 auto; padding: 24px 24px 40px; display: grid; gap: 40px 56px; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: start; }
+  .lead { margin: 16px 0 28px; max-width: 54ch; font-size: 19px; }
+  .dial { margin-bottom: 6px; }
+  form { margin-top: 28px; max-width: 420px; }
+  form h2 { margin-bottom: 10px; }
+  label { display: block; margin-bottom: 4px; }
+  form input { width: 100%; margin-bottom: 12px; }
+  form button { width: 100%; }
+  #live { margin-top: 28px; display: flex; gap: 12px; flex-wrap: wrap; max-width: 420px; }
+  #live button { flex: 1 1 180px; }
+  #status { margin-top: 12px; max-width: 54ch; }
+  .talk { background: var(--paper); border-radius: 14px 14px 14px 0; padding: 20px 22px; max-height: min(620px, calc(100dvh - 130px)); display: flex; flex-direction: column; }
+  .talk h2 { margin-bottom: 10px; }
+  #feed { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  #asks li { padding: 12px 0; border-top: 1.5px solid var(--line); }
+  .line b { display: block; font-weight: 700; font-size: 15px; }
+  .line.maya b { color: var(--plate); }
+  .slip { background: var(--road); padding: 10px 14px; border-radius: 4px; }
+  .slip b { display: block; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 18px 32px; gap: 24px; } .talk { max-height: 70dvh; }
+    .lead { margin: 10px 0 20px; font-size: 17px; } form, #live { margin-top: 20px; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <strong class="showroom"></strong>
+  <div><a href="/admin" data-t="adminLink"></a><select id="lang" aria-label="Language"></select></div>
+</header>
+<main>
+  <section>
+    <h1 data-t="title"></h1>
+    <p class="lead" data-t="lead"></p>
+    <p class="dial" id="dial" data-t="dial"></p>
+    <a class="plate" id="plate"><i aria-hidden="true">IND</i><span id="number"></span></a>
+    <form id="start" hidden>
+      <h2 data-t="browserCall"></h2>
+      <div id="ask">
+        <label for="password" data-t="password"></label>
+        <input id="password" type="password" autocomplete="current-password">
+      </div>
+      <button class="call" id="call" data-t="call"></button>
+    </form>
+    <div id="live" hidden>
+      <button id="mute" type="button" class="plain" data-t="mute"></button>
+      <button id="hangup" type="button" class="stop" data-t="hangUp"></button>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+  <section class="talk">
+    <h2 id="heading" data-t="tryAsking"></h2>
+    <ul id="asks"><li data-t="ask1"></li><li data-t="ask2"></li><li data-t="ask3"></li></ul>
+    <div id="feed" tabindex="0" role="log" aria-labelledby="heading" hidden></div>
+  </section>
+</main>
+<script src="/static/common.js"></script>
+<script>
+let call = null, device = null, clock = null;
+const status = $('status');
+
+const pretty = number => number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2 $3').replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
+function showNumber() { $('number').textContent = pretty(info.number); $('plate').href = `tel:${info.number}`; say($('dial'), 'dial'); }
+
+function idle(key = '', error = false) {
+  clearInterval(clock);
+  device?.destroy();
+  call = device = null;
+  $('live').hidden = true;
+  $('start').hidden = false;
+  $('call').disabled = false;
+  showNumber();
+  say(status, key, {}, error);
+}
+
+const MIC_ERRORS = [31401, 31402];  // Twilio: microphone refused, microphone unavailable
+function failed(error) {
+  console.error(error);
+  idle(MIC_ERRORS.includes(error.code) ? 'micBlocked' : 'noConnect', true);
+}
+
+function answered() {
+  $('start').hidden = true;
+  $('live').hidden = false;
+  say($('mute'), 'mute');
+  say($('dial'), 'connected');
+  say(status);
+  $('hangup').focus();
+  $('plate').removeAttribute('href');
+  $('feed').replaceChildren();
+  receipts.length = 0;
+  speaking = null;
+  $('asks').hidden = true;
+  $('feed').hidden = false;
+  say($('heading'), 'captions');
+  const began = Date.now();
+  const tick = () => {
+    const s = Math.floor((Date.now() - began) / 1000);
+    $('number').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick();
+  clock = setInterval(tick, 1000);
+}
+
+// What a tool did, as [string key, detail]; tools that only look things up show nothing.
+const when = r => [new Date(`${r.date}T00:00`).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }), r.slot].join(', ');
+const RECEIPTS = {
+  book_test_ride: r => ['booked', `${r.bike}, ${when(r)}`],
+  change_test_ride: r => ['changed', when(r)],
+  cancel_test_ride: () => ['cancelled', ''],
+  request_callback: r => ['callback', r.when],
+  notify_when_in_stock: r => ['waitlisted', `${r.bike}, ${r.colour}`],
+  emi_quote: r => ['emi', `${r.bike}: ₹${r.emi.toLocaleString('en-IN')} × ${r.months} ${t('months')}`],
+};
+
+const receipts = [];  // [title node, detail node, tool result], redrawn when the page language changes
+onLanguage = () => { for (const [title, detail, { name, result }] of receipts) { const [key, text] = RECEIPTS[name](result); say(title, key); detail.textContent = text; } };
+
+let speaking = null;  // the caption line still being added to
+function caption({ kind, data }) {
+  const feed = $('feed');
+  const following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+  if (kind === 'turn') speaking = null;
+  else if (kind === 'tool') {
+    speaking = null;
+    if (data.result.error || !RECEIPTS[data.name]) return;
+    receipts.push([el('b'), el('span'), data]);
+    onLanguage();
+    feed.append(el('div', 'slip', '', ...receipts.at(-1).slice(0, 2)));
+  } else {
+    if (speaking?.kind !== kind) {
+      const who = el('b'), text = el('span');
+      say(who, kind === 'said' ? 'maya' : 'you');
+      feed.append(el('div', `line ${kind === 'said' ? 'maya' : 'you'}`, '', who, text));
+      speaking = { kind, text };
+    }
+    speaking.text.textContent = (speaking.text.textContent + data).trimStart();
+  }
+  if (following) feed.scrollTop = feed.scrollHeight;
+}
+
+$('start').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('call').disabled = true;
+  say(status, 'connecting');
+  if (!$('ask').hidden && !await signIn('talk', $('password').value, status)) { $('call').disabled = false; return; }
+  $('ask').hidden = true;
+  try {
+    const reply = await post('/talk/token');
+    if (reply.status === 401) { $('ask').hidden = false; return idle('wrongPassword', true); }
+    if (!reply.ok) return idle('busy', true);
+    device = new Twilio.Device((await reply.json()).token, { codecPreferences: ['opus', 'pcmu'], closeProtection: true });
+    device.on('error', failed);
+    call = await device.connect();
+    call.on('accept', answered);
+    call.on('error', failed);
+    call.on('disconnect', () => { if (call) idle('ended'); });
+    call.on('messageReceived', message => (typeof message.content === 'string' ? JSON.parse(message.content) : message.content).forEach(caption));
+  } catch (error) { failed(error); }
+});
+$('hangup').addEventListener('click', () => call?.disconnect());
+$('mute').addEventListener('click', () => { call.mute(!call.isMuted()); say($('mute'), call.isMuted() ? 'unmute' : 'mute'); });
+
+start().then(() => {
+  showNumber();
+  $('plate').hidden = $('dial').hidden = !info.number;
+  $('start').hidden = !info.talk;
+  $('ask').hidden = info.signed_in.talk;
+  if (!info.talk) say(status, 'noBrowser');
+});
+</script>
+</body>
+</html>

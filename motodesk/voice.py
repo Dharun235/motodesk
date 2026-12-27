@@ -2,7 +2,7 @@
 
 TAC owns the Twilio side: the signed `/twiml` webhook, the signed `/ws` Media Streams socket, outbound calls and call
 events. This module is MotoDesk's TAC voice provider: it bridges each call's Media Stream to one `Call` (Gemini Live,
-speech to speech, Tamil), applies the daily limits, and after Maya's goodbye has played hangs up or puts the caller
+speech to speech, in the caller's language), applies the daily limits, and after Maya's goodbye has played hangs up or puts the caller
 through to a salesperson.
 """
 
@@ -24,13 +24,17 @@ from tac.models.voice import TwiMLRequest, VoiceTwiMLOptionsMediaStreams
 
 from motodesk import audio, limits
 from motodesk.agent import Call
+from motodesk.browser import Captions
 from motodesk.store import SHOWROOM
 
-HELLO = (f"[The call just connected. Greet the caller warmly in one short Tamil sentence: welcome to {SHOWROOM['name']}, "
-         "you are Maya, the AI assistant, and ask which bike they are looking for.]")
-HELLO_OUT = (f"[You are calling this person from {SHOWROOM['name']} and they just answered. In one short Tamil sentence say "
-             "you are Maya, the showroom's AI assistant, and ask how you can help them with a bike.]")
-PHONE_BUSY = "மாயா இப்போ அழைப்புகளை எடுக்க முடியாது. கொஞ்ச நேரம் கழிச்சு மீண்டும் அழைங்க."  # spoken by Twilio, then it hangs up
+HELLO = (f"[The call just connected. In English, in two short sentences: welcome the caller to {SHOWROOM['name']}, say you are "
+         "Maya, the AI assistant, and ask which language they would like, naming English, Tamil and Hindi or any other.]")
+HELLO_OUT = (f"[You are calling this person from {SHOWROOM['name']} and they just answered. In English, in two short "
+             "sentences: say you are Maya, the showroom's AI assistant, and ask which language they would like to talk in.]")
+# Spoken by Twilio itself, so in English and Tamil: Maya isn't there to ask which language
+PHONE_BUSY = ('<Say language="en-IN">Maya cannot take more calls right now. Please call again later.</Say>'
+              '<Say voice="Google.ta-IN-Standard-A" language="ta-IN">மாயா இப்போ அழைப்புகளை எடுக்க முடியாது. கொஞ்ச நேரம் கழிச்சு மீண்டும் அழைங்க.</Say>')
+TRANSFER_OVER = '<Say language="en-IN">The salesperson is no longer on the line. Please call again if you need anything else.</Say>'
 REQUIRED = ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_API_KEY", "TWILIO_API_SECRET", "TWILIO_PHONE_NUMBER",
             "TWILIO_VOICE_PUBLIC_DOMAIN")
 
@@ -64,8 +68,7 @@ class MayaProvider(VoiceProvider):
         req = twiml_request or TwiMLRequest()
         who = person(req.direction, req.from_number, req.to_number)
         if not limits.admit(who):
-            return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-                    f'<Say voice="Google.ta-IN-Standard-A" language="ta-IN">{PHONE_BUSY}</Say><Hangup/></Response>')
+            return f'<?xml version="1.0" encoding="UTF-8"?><Response>{PHONE_BUSY}<Hangup/></Response>'
         greeting = "out" if (req.direction or "").startswith("outbound") else "in"
         return self._twiml.build("handle_incoming_call", per_call=VoiceTwiMLOptionsMediaStreams(
             custom_parameters={"person": who, "greeting": greeting}))
@@ -96,11 +99,14 @@ class MayaProvider(VoiceProvider):
         session.call_sid = call_sid
         self._sockets[call_sid] = websocket
         ending: dict = {}
+        captions = Captions(self.channel._get_twilio_client(), call_sid) if who.startswith("client:") else None
 
         async def send(event: dict) -> None:
             await websocket.send_text(json.dumps(event))
 
         async def emit(kind: str, data: Any) -> None:
+            if captions and kind in ("said", "heard", "tool", "turn"):
+                captions.add(kind, data)
             if kind == "audio":
                 if mulaw := audio.gemini_to_twilio(data):  # a sliver can convert to nothing, and Twilio rejects empty media
                     await send({"event": "media", "streamSid": sid, "media": {"payload": base64.b64encode(mulaw).decode()}})
@@ -127,13 +133,14 @@ class MayaProvider(VoiceProvider):
             pass
         finally:
             self._sockets.pop(call_sid, None)
+            if captions:
+                captions.close()
             await self.channel._end_conversation(call_sid)
 
     def _finish(self, call_sid: str, ending: dict) -> None:
         """Transfer to a salesperson or hang up, by redirecting the live call."""
         staff = os.environ.get("STAFF_PHONE", "")
-        caller_id = escape(os.environ["TWILIO_PHONE_NUMBER"])  # a browser caller has no number of their own to show
-        body = f'<Dial callerId="{caller_id}">{escape(staff)}</Dial>' if ending.get("action") == "transfer" and staff else "<Hangup/>"
+        body = f"<Dial>{escape(staff)}</Dial>{TRANSFER_OVER}" if ending.get("action") == "transfer" and staff else "<Hangup/>"
         self.channel._get_twilio_client().calls(call_sid).update(twiml=f"<Response>{body}</Response>")
 
 

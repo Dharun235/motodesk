@@ -13,6 +13,7 @@ MODEL = os.environ.get("MODEL", "gemini-3.5-flash-lite")
 SCHEMA = {
     "type": "object",
     "properties": {
+        "language": {"type": "string", "description": "Language the caller spoke most, named in English, e.g. Tamil"},
         "name": {"type": "string", "description": "Caller's name if they said it, else empty"},
         "interest": {"type": "string", "description": "Bikes or services discussed"},
         "budget": {"type": "string"},
@@ -21,17 +22,17 @@ SCHEMA = {
         "summary": {"type": "string", "description": "Two sentences: what they wanted and what was agreed"},
         "follow_up": {"type": "string", "description": "What staff should do next, or empty"},
     },
-    "required": ["name", "interest", "budget", "temperature", "summary", "follow_up"],
+    "required": ["language", "name", "interest", "budget", "temperature", "summary", "follow_up"],
 }
 
 
 def summarise(transcript: list[tuple[str, str]]) -> dict:
     """Structured summary of one call for the sales team and the caller's next call."""
-    from motodesk.agent import client  # late import: agent imports this module
+    from motodesk.agent import STAFF_LANGUAGE, client  # late import: agent imports this module
 
     text = "\n".join(f"{who}: {line.strip()}" for who, line in transcript)
     r = client().models.generate_content(
-        model=MODEL, contents=f"Summarise this two-wheeler showroom phone call for the sales team. Write every text field in simple Tamil (the owner reads Tamil); keep bike model names as they are.\n\n{text}",
+        model=MODEL, contents=f"Summarise this two-wheeler showroom phone call for the sales team. Write every text field in simple {STAFF_LANGUAGE}, whatever language the call was in; keep bike model names as they are.\n\n{text}",
         config=types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA))
     return json.loads(r.text)
 

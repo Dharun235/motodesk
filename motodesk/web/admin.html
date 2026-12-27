@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#dfe6ea">
+<link rel="icon" href="/static/icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Mukta+Malar:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<meta name="robots" content="noindex">
+<title>MotoDesk: leads and bookings</title>
+<style>
+  main { max-width: 1160px; margin: 0 auto; padding: 16px 24px 48px; }
+  h1 { font-size: clamp(28px, 3.4vw, 40px); }
+  #login { max-width: 420px; }
+  #login p { margin: 8px 0 20px; }
+  #login input, #login button { width: 100%; }
+  #login label { display: block; margin-bottom: 4px; }
+  #login button { margin-top: 12px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 24px; }
+  .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 40px; align-items: start; }
+  .side section + section { margin-top: 28px; }
+  h2 span { color: var(--soft); font-weight: 500; margin-left: 6px; }
+  .call { background: var(--paper); border-left: 8px solid var(--line); padding: 16px 20px; margin-top: 12px; }
+  .call.hot { border-color: var(--road); }
+  .call.warm { border-color: var(--plate); }
+  .call header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
+  .call header b { font-size: 19px; }
+  .call p { margin-top: 6px; max-width: 70ch; }
+  summary { cursor: pointer; min-height: 44px; padding-top: 10px; color: var(--plate); font-weight: 500; }
+  details p { margin-top: 8px; }
+  .side li { padding: 10px 0; border-bottom: 1.5px solid var(--line); overflow-wrap: anywhere; }
+  .side b { display: block; }
+  #ring { margin-top: 28px; background: var(--paper); padding: 16px 20px 20px; border-radius: 10px; }
+  #ring label { display: block; margin: 6px 0 4px; }
+  #ring input { width: 100%; }
+  #ring button { margin-top: 10px; width: 100%; }
+  @media (max-width: 860px) { .desk { grid-template-columns: minmax(0, 1fr); gap: 28px; } .side { order: -1; } main { padding: 8px 18px 40px; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <strong class="showroom"></strong>
+  <div><a href="/" data-t="back"></a><select id="lang" aria-label="Language"></select></div>
+</header>
+<main>
+  <form id="login" hidden>
+    <h1 data-t="admin"></h1>
+    <p class="soft" data-t="adminLead"></p>
+    <label for="password" data-t="password"></label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button data-t="signIn"></button>
+    <p id="status" role="status"></p>
+  </form>
+  <div id="desk" hidden>
+    <div class="top">
+      <div><h1 data-t="admin"></h1><p class="soft" id="minutes"></p></div>
+      <div><button id="refresh" type="button" data-t="refresh"></button> <button id="signout" type="button" class="plain" data-t="signOut"></button></div>
+    </div>
+    <div class="desk">
+      <section><h2 id="calls-h"></h2><div id="calls"></div></section>
+      <div class="side">
+        <section><h2 id="test_rides-h"></h2><ul id="test_rides"></ul></section>
+        <section><h2 id="callbacks-h"></h2><ul id="callbacks"></ul></section>
+        <section><h2 id="waitlist-h"></h2><ul id="waitlist"></ul></section>
+        <form id="ring" novalidate>
+          <h2 data-t="ring"></h2>
+          <label for="to" data-t="ringHint"></label>
+          <input id="to" type="tel" autocomplete="off">
+          <button data-t="ringButton"></button>
+          <p id="ringing" role="status"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+let data = null;
+const phone = p => p?.startsWith('+') ? p : t('browserCaller');
+const day = d => new Date(`${d}T00:00`).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' });
+const stamp = ts => new Date(`${ts.replace(' ', 'T')}Z`).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+function callCard(c) {
+  const facts = [stamp(c.ts), phone(c.phone), c.language, t(c.temperature || 'warm')].filter(Boolean).join(', ');
+  const card = el('article', `call ${c.temperature || 'warm'}`, '', el('header', '', '', el('b', '', [c.name || t('unnamed'), c.interest].filter(Boolean).join(': ')), el('span', 'soft', facts)), el('p', '', c.summary || ''));
+  if (c.follow_up) card.append(el('p', '', '', el('b', '', `${t('next')}: `), c.follow_up));
+  if (c.budget) card.append(el('p', '', '', el('b', '', `${t('budget')}: `), c.budget));
+  if (c.transcript.length) card.append(el('details', '', '', el('summary', '', t('transcript')),
+    ...c.transcript.map(([who, text]) => el('p', '', '', el('b', '', `${who === 'maya' ? t('maya') : phone(c.phone)}: `), text))));
+  return card;
+}
+const item = (title, ...lines) => el('li', '', '', el('b', '', title), ...lines.filter(Boolean).map(line => el('div', '', line)));
+
+const LISTS = {
+  calls: ['calls', 'noCalls', callCard],
+  test_rides: ['rides', 'noRides', r => item(`${day(r.date)}, ${r.slot}`, r.bike, [r.name, phone(r.phone)].join(', '))],
+  callbacks: ['callbacks', 'noCallbacks', r => item(`${r.name}, ${r.contact}`, r.reason, r.preferred_time)],
+  waitlist: ['waitlist', 'noWaitlist', r => item(`${r.name}, ${r.contact}`, `${r.bike}, ${r.colour || t('any')}`)],
+};
+
+function show() {
+  if (!data) return;
+  $('minutes').textContent = t('minutes', { used: data.minutes_used, limit: data.minutes_limit });
+  for (const [id, [title, empty, row]] of Object.entries(LISTS)) {
+    $(`${id}-h`).replaceChildren(t(title), el('span', '', String(data[id].length)));
+    $(id).replaceChildren(...(data[id].length ? data[id].map(row) : [el(id === 'calls' ? 'p' : 'li', 'soft', t(empty))]));
+  }
+}
+
+async function load() {
+  const reply = await fetch('/admin/data');
+  $('login').hidden = reply.ok;
+  $('desk').hidden = !reply.ok;
+  data = reply.ok ? await reply.json() : null;
+  show();
+}
+
+$('login').addEventListener('submit', async event => {
+  event.preventDefault();
+  say($('status'));
+  if (await signIn('admin', $('password').value, $('status'))) { $('password').value = ''; load(); }
+});
+$('refresh').addEventListener('click', load);
+$('signout').addEventListener('click', async () => { await post('/logout/admin'); load(); });
+$('ring').addEventListener('submit', async event => {
+  event.preventDefault();
+  const to = $('to').value.replace(/[\s()-]/g, '');
+  if (!/^\+[1-9]\d{7,14}$/.test(to)) return say($('ringing'), 'ringBad', {}, true);
+  const reply = await post('/admin/call', { to });
+  if (reply.ok) say($('ringing'), 'ringing', { to });
+  else say($('ringing'), 'ringFailed', { why: (await reply.json()).detail || reply.status }, true);
+});
+onLanguage = show;
+start().then(load);
+</script>
+</body>
+</html>

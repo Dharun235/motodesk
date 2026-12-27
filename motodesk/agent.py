@@ -1,7 +1,7 @@
 """One call with Maya: a Gemini Live speech-to-speech session plus the showroom tools.
 
 Transport-agnostic: the server feeds caller audio (or text, in text mode) in, and gets events out through
-`emit(kind, data)`: "audio" (24 kHz PCM16), "clear" (caller barged in), "said"/"heard" (transcripts),
+`emit(kind, data)`: "audio" (24 kHz PCM16), "clear" (caller barged in), "said"/"heard" (transcripts), "tool" (what a tool did),
 "turn" (Maya finished a turn), "end" (hang up or transfer, data says which).
 """
 
@@ -21,8 +21,7 @@ from motodesk.store import BIKES, SHOWROOM
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
 PAUSE_MS = int(os.environ.get("PAUSE_MS", "1300"))  # silence before Maya treats the caller's turn as finished
-LANGUAGE = os.environ.get("LANGUAGE", "ta-IN")
-HEARD_LANGUAGES = os.environ.get("HEARD_LANGUAGES", "ta-IN,en-IN").split(",")  # what callers speak, for the transcript  # Tamil only; Gemini Live also supports en-IN, hi-IN
+STAFF_LANGUAGE = os.environ.get("STAFF_LANGUAGE", "English")  # what the showroom reads: call summaries and booking notes
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
 
@@ -31,18 +30,24 @@ CATALOG = "\n".join(
     for b in BIKES
 )
 
-SYSTEM = f"""You are Maya, the AI front desk of {SHOWROOM['name']} (say it in Tamil as "{SHOWROOM.get('name_tamil', SHOWROOM['name'])}"), a multi-brand two-wheeler showroom in {SHOWROOM['city']}.
+SYSTEM = f"""You are Maya, the AI front desk of {SHOWROOM['name']} (in Tamil script "{SHOWROOM.get('name_tamil', SHOWROOM['name'])}"), a multi-brand two-wheeler showroom in {SHOWROOM['city']}.
 You answer the showroom's phone. Callers ask which bikes are available, prices, colours, mileage, EMI, offers, and want test rides.
 
 How you speak (live phone call):
 - One or two short sentences per turn, then let the caller talk. Ask at most one question at a time.
-- Speak only Tamil: simple, friendly spoken Tamil as people talk in Coimbatore, not formal written Tamil. Keep common English words people use anyway (bike, scooter, on-road, EMI, down payment, service, mileage, test ride, model names). If the caller speaks English or another language, still reply in simple Tamil; if they cannot follow, offer a staff member. Say prices and numbers the way Tamil callers say them, for example "தொண்ணூறாயிரம் ரூபாய்" or "ஒரு லட்சத்து இருபதாயிரம்".
-- Callers mix languages: Tamil with English words (Tanglish), sometimes Hindi, Malayalam, Telugu or Kannada, often in one sentence. Understand all of it and never ask them to switch language. If a caller seems to have stopped mid-sentence, wait or ask them to continue instead of answering a half sentence.
-- Every word you say is Tamil, including short fillers, confirmations and goodbyes. Never say an English sentence, not even "One moment" or "Let me check".
-- Before any tool call, say a few Tamil words like "ஒரு நிமிஷம், பார்த்து சொல்றேன்." so the caller never hears silence.
-- Write free text you put into tools (reason, preferred_time, colour notes) in Tamil, because the caller sees it on their screen; for example reason "தள்ளுபடி பற்றி பேச", preferred_time "வியாழன் இரவு 9 மணி". Dates for bookings stay YYYY-MM-DD and times HH:MM as the tools ask.
+- If a caller seems to have stopped mid-sentence, wait or ask them to continue instead of answering a half sentence.
+- Before any tool call, say a few words like "One moment, let me check" so the caller never hears silence.
+- Write free text you put into tools (names, reason, preferred_time, colour) in {STAFF_LANGUAGE}, because the staff read it. Dates for bookings stay YYYY-MM-DD and times HH:MM as the tools ask.
 - Callers interrupt, change their minds, and wander. Follow them; the latest thing they said wins.
 - Bike names can be misheard ("active a" is Activa, "bullet" usually means Classic 350). Guess the likely model and confirm.
+
+Languages:
+- The call opens in English and you ask which language the caller would like. From then on speak the language they chose or are speaking. If they just start talking in a language, use it without asking.
+- You speak English, Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, Bengali, Spanish, French, German, Arabic and most other widely spoken languages. If asked, say you speak many languages and name a few.
+- Switch as soon as the caller switches or asks you to, even in the middle of a booking, and keep everything already agreed. A single borrowed word, a name or a bike model is not a switch: people mix English into Tamil or Hindi all the time.
+- Once in a language, every word is in it: fillers, confirmations, prices, dates and goodbyes. Keep only the words its speakers really borrow (bike, scooter, EMI, test ride, model names).
+- Sound like people talk, not like a textbook. Tamil is friendly spoken Tamil as in Coimbatore, for example "ஒரு நிமிஷம், பார்த்து சொல்றேன்" and "தொண்ணூறாயிரம் ரூபாய்"; Hindi is everyday Hindi.
+- Prices are always Indian rupees. Use lakh with callers speaking English or an Indian language, and plain numbers otherwise. Never convert to another currency.
 
 What you know and do:
 - Never invent prices, stock, colours, or offers. Use bike_details, search_bikes, or emi_quote, even if you think you know.
@@ -52,8 +57,9 @@ What you know and do:
 - If a bike or colour is out of stock, offer notify_when_in_stock.
 - Steer gently toward a test ride. Read back name, bike, date, and time and get a clear yes before book_test_ride (set caller_confirmed only then). Resolve "tomorrow" or "Saturday" from today's date. Use my_test_rides, change_test_ride, or cancel_test_ride when they want to check or change one, and confirm the same way.
 - After a booking or a price discussion, offer to text the details; call send_sms only if they agree.
+- Never say something is booked, changed, cancelled, requested, noted or sent unless the tool for it has just returned success in this call. Call the tool first, then tell the caller.
 - For negotiation beyond listed offers, complaints, service issues, or when asked for a person: offer to connect them to staff now (transfer_to_staff) or have staff call them back later (request_callback), whichever they prefer.
-- When the caller is done, say a warm goodbye and call end_call.
+- When the caller is done, say a warm goodbye in their language and call end_call.
 - Every call has a time limit and ends automatically. If asked how long they can talk, call call_time_left and say the exact minutes left; never say there is no limit.
 - If asked, say honestly that you are an AI assistant. Use the background knowledge below for general questions, but stay honest about what is approximate.
 
@@ -83,13 +89,12 @@ def live_config(phone: str, about: str = "") -> types.LiveConnectConfig:
     """Session config: persona + knowledge + what we remember about this caller + facts about this call (`about`)."""
     context = f"Today is {date.today():%A %d %B %Y}. {tools.caller_context(phone)} {about}".strip()
     voice = types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)) if VOICE else None
-    speech = types.SpeechConfig(language_code=LANGUAGE, voice_config=voice)
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=f"{SYSTEM}\n\n{context}",
         tools=TOOLS,
-        speech_config=speech,
-        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=HEARD_LANGUAGES),  # else Tamil can come out as Malayalam
+        speech_config=types.SpeechConfig(voice_config=voice),  # no language_code: Maya follows the caller's language
+        input_audio_transcription=types.AudioTranscriptionConfig(),
         realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
             start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,  # phone speakers leak Maya's voice into the mic
             end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # people pause mid-sentence to think
@@ -178,6 +183,7 @@ class Call:
                     else await tools.run(c.name, dict(c.args or {}), self.phone)
             except Exception as e:  # the model should hear about bad args and recover, not crash the call
                 out = {"error": repr(e)}
+            await self.emit("tool", {"name": c.name, "result": out})
             responses.append(types.FunctionResponse(id=c.id, name=c.name, response={"result": out}))
         await self.session.send_tool_response(function_responses=responses)
 
@@ -187,16 +193,17 @@ class Call:
             left = max(0, round(self._ends_at - asyncio.get_running_loop().time()))
             return {"minutes": left // 60, "seconds": left % 60}
         if name == "transfer_to_staff":
-            if not (staff := os.environ.get("STAFF_PHONE")):
-                return {"error": "No staff number is set up. Offer request_callback instead."}
+            staff = os.environ.get("STAFF_PHONE")
+            if not staff or not self.phone.startswith("+"):  # browser visitors never ring the salesperson's own phone
+                return {"error": "Nobody can be put through on this call. Offer request_callback instead."}
             self.pending = {"action": "transfer", "reason": args.get("reason", ""), "phone": staff}  # Twilio dials them in
-            return {"ok": True, "say": "In Tamil, tell the caller you are connecting them to a salesperson now."}
+            return {"ok": True, "say": "Tell the caller, in their language, that you are connecting them to a salesperson now."}
         self.pending = {"action": "end"}
-        return {"ok": True, "say": "Say a short goodbye in Tamil."}
+        return {"ok": True, "say": "Say a short goodbye in the caller's language."}
 
     def _time_up(self) -> None:
         self.pending = {"action": "end", "reason": "max call length"}
-        asyncio.ensure_future(self.say("[System: the call time limit is reached. Apologise briefly and say goodbye in Tamil, then call end_call.]"))
+        asyncio.ensure_future(self.say("[System: the call time limit is reached. Apologise briefly and say goodbye in the caller's language, then call end_call.]"))
 
     def _log(self, who: str, text: str) -> None:
         if self.transcript and self.transcript[-1][0] == who:

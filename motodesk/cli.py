@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from motodesk.agent import Call  # noqa: E402
+from motodesk.voice import HELLO  # noqa: E402
 
 
 async def chat(phone: str = "text-mode") -> None:  # not a +E.164 number, so SMS is never really sent
@@ -24,7 +25,7 @@ async def chat(phone: str = "text-mode") -> None:  # not a +E.164 number, so SMS
 
     async with Call(phone, emit) as call:
         print("Caller (Ctrl-D to hang up)\n")
-        await call.say("[The call just connected. Greet the caller in one sentence.]")
+        await call.say(HELLO)
         while not ended.is_set():
             await turn.wait()
             turn.clear()

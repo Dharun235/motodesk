@@ -1,27 +1,28 @@
 """Calls from a web page: the Twilio Voice JavaScript SDK dials Maya's TwiML app, so no phone number is needed.
 
-The page asks for TALK_PASSWORD and gets a short-lived Twilio access token. The call then reaches /twiml like any
-phone call, with the caller shown as `client:web-…`, so the same limits, greeting and caller memory apply.
+A signed-in visitor gets a short-lived Twilio access token. The call then reaches /twiml like any phone call, with
+the caller shown as `client:web-…`, so the same limits, greeting and caller memory apply. During the call, `Captions`
+sends what is said and booked back to the page as Voice SDK call messages.
 """
 
 import asyncio
+import json
 import os
 import re
 import secrets
 from functools import cache
-from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from twilio.base.exceptions import TwilioException
 from twilio.jwt.access_token import AccessToken
 from twilio.jwt.access_token.grants import VoiceGrant
 
+from motodesk import auth
+
 APP_NAME = "MotoDesk browser calls"
 COOKIE = "maya_caller"  # one id per browser, so Maya remembers a returning visitor and the daily limits hold
 TOKEN_SECONDS = 900  # longer than the longest call
-WRONG_PASSWORD_DELAY = 1.0  # slows down guessing
+CAPTION_GAP = 0.4  # seconds between caption messages; words arriving faster are sent together
 
 router = APIRouter()
 
@@ -46,30 +47,9 @@ def app_sid() -> str:
     return apps[0].sid
 
 
-def enabled() -> bool:
-    return bool(os.environ.get("TALK_PASSWORD"))
-
-
-class Login(BaseModel):
-    password: str
-
-
-@router.get("/talk")
-def page() -> FileResponse:
-    """The call page."""
-    if not enabled():
-        raise HTTPException(404)
-    return FileResponse(Path(__file__).parent / "web" / "talk.html")
-
-
-@router.post("/talk/token")
-async def token(login: Login, request: Request, response: Response) -> dict:
-    """Swap the page password for an access token that can only call Maya."""
-    if not enabled():
-        raise HTTPException(404)
-    if not secrets.compare_digest(login.password.encode(), os.environ["TALK_PASSWORD"].encode()):
-        await asyncio.sleep(WRONG_PASSWORD_DELAY)
-        raise HTTPException(401)
+@router.post("/talk/token", dependencies=[Depends(auth.require("talk"))])
+async def token(request: Request, response: Response) -> dict:
+    """An access token that can only call Maya."""
     try:
         sid = await asyncio.to_thread(app_sid)
     except (LookupError, TwilioException) as e:
@@ -81,6 +61,35 @@ async def token(login: Login, request: Request, response: Response) -> dict:
     jwt = AccessToken(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_API_KEY"], os.environ["TWILIO_API_SECRET"],
                       identity=caller, ttl=TOKEN_SECONDS)
     jwt.add_grant(VoiceGrant(outgoing_application_sid=sid, incoming_allow=False))
-    response.set_cookie(COOKIE, caller, max_age=180 * 86400, httponly=True, samesite="strict",
-                        secure=request.headers.get("X-Forwarded-Proto", request.url.scheme) == "https")
+    auth.set_cookie(request, response, COOKIE, caller, 180 * 86400)
     return {"token": jwt.to_jwt()}
+
+
+class Captions:
+    """Sends a browser caller the conversation as it happens, in order, without ever holding up the audio."""
+
+    def __init__(self, twilio_client, call_sid: str) -> None:
+        self._messages = twilio_client.calls(call_sid).user_defined_messages
+        self._queue: asyncio.Queue = asyncio.Queue()
+        self._sender = asyncio.create_task(self._send())
+
+    def add(self, kind: str, data) -> None:
+        self._queue.put_nowait({"kind": kind, "data": data})
+
+    def close(self) -> None:
+        self._sender.cancel()
+
+    async def _send(self) -> None:
+        while True:
+            batch = [await self._queue.get()]
+            await asyncio.sleep(CAPTION_GAP)
+            while not self._queue.empty():
+                item = self._queue.get_nowait()
+                if item["kind"] == batch[-1]["kind"] and isinstance(item["data"], str):
+                    batch[-1]["data"] += item["data"]
+                else:
+                    batch.append(item)
+            try:
+                await asyncio.to_thread(self._messages.create, content=json.dumps(batch, ensure_ascii=False))
+            except Exception as e:  # captions are an extra: the call goes on without them
+                print(f"[captions] {e!r}")

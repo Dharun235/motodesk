@@ -330,4 +330,4 @@ def caller_context(phone: str) -> str:
     if not history:
         return f"{channel} New caller."
     return (f"{channel} Returning caller. What we remember (newest first): " + json.dumps(history, ensure_ascii=False)
-            + "\nGreet them by name if known and pick up where they left off, without reading this back to them.")
+            + "\nGreet them by name if known and pick up where they left off, without reading this back to them. If you know their language, move to it after the greeting instead of asking.")

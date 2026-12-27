@@ -1,26 +1,33 @@
-"""MotoDesk's HTTP surface: the phone line (Twilio Agent Connect) and the owner dashboard.
+"""MotoDesk's HTTP surface: the phone line (Twilio Agent Connect), the page to call from a browser, and the admin page.
 
-A caller dials the Twilio number; Twilio posts to /twiml, which connects the call's audio to /ws, where Maya
-(one `Call`, Gemini Live) talks with them. Both routes come from Twilio Agent Connect and only accept requests signed
-with the account's auth token. The /talk page places the same call from a browser. Bookings and call summaries show on /leads and in the Google Sheet.
+A caller dials the Twilio number, or presses Call on the home page; Twilio posts to /twiml, which connects the call's
+audio to /ws, where Maya (one `Call`, Gemini Live) talks with them. Both routes come from Twilio Agent Connect and only
+accept requests signed with the account's auth token. Bookings and call summaries show on /admin and in the Google Sheet.
 """
 
+import json
 import os
-import secrets
-from html import escape
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import Depends, FastAPI, HTTPException  # noqa: E402
-from fastapi.responses import HTMLResponse  # noqa: E402
-from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import FileResponse, RedirectResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
+from twilio.base.exceptions import TwilioException  # noqa: E402
 
-from motodesk import browser, limits, sheets, tools, voice  # noqa: E402
-from motodesk.store import SHOWROOM, rows  # noqa: E402
+from motodesk import auth, browser, limits, sheets, tools, voice  # noqa: E402
+from motodesk.store import BIKES, SHOWROOM, rows  # noqa: E402
 
-app = FastAPI(title="MotoDesk")
+WEB = Path(__file__).parent / "web"
+BIKE_NAMES = {b["id"]: f"{b['brand']} {b['model']}" for b in BIKES}
+
+app = FastAPI(title="MotoDesk", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=WEB))
+app.include_router(auth.router)
 phone_line = None  # the TAC VoiceChannel, when Twilio is configured
 if voice.configured():
     from tac.server import TACFastAPIServer
@@ -42,48 +49,67 @@ if voice.configured():
 def health() -> dict:
     """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
     return {"ok": True, "sheets": sheets.book() is not None, "phone": phone_line is not None,
-            "talk": phone_line is not None and browser.enabled(),
-            "staff_phone": bool(os.environ.get("STAFF_PHONE"))}
+            "talk": phone_line is not None and auth.enabled("talk"), "staff_phone": bool(os.environ.get("STAFF_PHONE"))}
 
 
-@app.get("/", response_class=HTMLResponse)
-def home() -> str:
-    """What someone opening the server's address sees: the number to call."""
-    number = escape(os.environ.get("TWILIO_PHONE_NUMBER", ""))
-    return (f"<html lang=ta><head><meta name=viewport content='width=device-width'><title>{escape(SHOWROOM['name'])}</title></head>"
-            f"<body style='font-family:sans-serif;margin:2em'><h1>{escape(SHOWROOM.get('name_tamil', SHOWROOM['name']))}</h1>"
-            + (f"<p>மாயாவிடம் பேச அழையுங்கள்: <a href='tel:{number}'>{number}</a></p>" if number else "<p>தொலைபேசி எண் விரைவில்.</p>")
-            + ("<p><a href='/talk'>உலாவியிலிருந்தே அழையுங்கள்</a></p>" if phone_line and browser.enabled() else "")
-            + "</body></html>")
+@app.get("/")
+def home() -> FileResponse:
+    """The page to call Maya from: her phone number, and a browser call behind TALK_PASSWORD."""
+    return FileResponse(WEB / "index.html")
 
 
-# --- Owner dashboard ---
-
-basic = HTTPBasic()
-
-
-def owner(creds: HTTPBasicCredentials = Depends(basic)) -> None:
-    """Basic auth with DASHBOARD_PASSWORD (any username); the dashboard is off while it is unset."""
-    password = os.environ.get("DASHBOARD_PASSWORD", "")
-    if not password or not secrets.compare_digest(creds.password, password):
-        raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+@app.get("/info")
+def info(request: Request) -> dict:
+    """What the pages need to know before anyone signs in."""
+    return {"showroom": SHOWROOM["name"], "city": SHOWROOM["city"], "number": os.environ.get("TWILIO_PHONE_NUMBER", ""),
+            "talk": phone_line is not None and auth.enabled("talk"),
+            "signed_in": {role: auth.signed_in(request, role) for role in auth.PASSWORDS}}
 
 
-@app.get("/leads", response_class=HTMLResponse)
-def leads(_: None = Depends(owner)) -> str:
-    """Owner dashboard: test rides, callbacks, waitlist, call summaries."""
+@app.get("/admin")
+def admin() -> FileResponse:
+    """The admin page; it holds no data until someone signs in."""
+    return FileResponse(WEB / "admin.html")
 
-    def table(title: str, data: list[dict]) -> str:
-        if not data:
-            return f"<h2>{title}</h2><p>இன்னும் எதுவும் இல்லை.</p>"
-        head = "".join(f"<th>{escape(sheets.HEADERS.get(k, k))}</th>" for k in data[0])
-        body = "".join("<tr>" + "".join(f"<td>{escape(str(sheets._out(k, v) or ''))}</td>" for k, v in r.items()) + "</tr>" for r in data)
-        return f"<h2>{title}</h2><table><tr>{head}</tr>{body}</table>"
 
-    return (f"<html lang=ta><head><title>{SHOWROOM['name']} வாடிக்கையாளர்கள்</title><style>body{{font-family:sans-serif;margin:2em}}"
-            "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}</style></head><body>"
-            f"<h1>{escape(SHOWROOM.get('name_tamil', SHOWROOM['name']))}</h1>"            + table("டெஸ்ட் ரைடுகள்", rows("SELECT * FROM test_rides ORDER BY date, slot"))
-            + table("திரும்ப அழைக்க வேண்டியவர்கள்", rows("SELECT id, ts, name, contact, reason, preferred_time FROM callbacks ORDER BY id DESC"))
-            + table("ஸ்டாக் காத்திருப்பு", rows("SELECT id, ts, name, contact, bike_id, colour FROM waitlist ORDER BY id DESC"))
-            + table("அழைப்புகள்", rows("SELECT id, ts, phone, name, temperature, interest, budget, summary, follow_up FROM calls ORDER BY id DESC"))
-            + "</body></html>")
+@app.get("/talk")
+@app.get("/leads")
+def moved(request: Request) -> RedirectResponse:
+    """Earlier addresses people may have saved."""
+    return RedirectResponse("/admin" if request.url.path == "/leads" else "/")
+
+
+@app.get("/admin/data", dependencies=[Depends(auth.require("admin"))])
+def admin_data() -> dict:
+    """Everything the admin page shows, newest calls first."""
+    def named(records: list[dict]) -> list[dict]:
+        return [{**r, "bike": BIKE_NAMES.get(r["bike_id"], r["bike_id"])} for r in records]
+
+    def lines(transcript: str | None) -> list:
+        try:
+            return json.loads(transcript or "[]")
+        except ValueError:  # cut short to fit a Google Sheets cell
+            return []
+
+    calls = rows("SELECT * FROM calls ORDER BY id DESC LIMIT 200")
+    return {"calls": [{**c, "transcript": lines(c["transcript"])} for c in calls],
+            "test_rides": named(rows("SELECT * FROM test_rides WHERE date >= date('now') ORDER BY date, slot")),
+            "callbacks": rows("SELECT * FROM callbacks ORDER BY id DESC LIMIT 200"),
+            "waitlist": named(rows("SELECT * FROM waitlist ORDER BY id DESC LIMIT 200")),
+            "minutes_used": round(limits.seconds_used[limits.quota_day()] / 60), "minutes_limit": limits.DAILY_MINUTES}
+
+
+class Ring(BaseModel):
+    to: str = Field(pattern=r"^\+[1-9]\d{7,14}$")
+
+
+@app.post("/admin/call", dependencies=[Depends(auth.require("admin"))])
+async def admin_call(ring: Ring) -> dict:
+    """Have Maya phone a customer."""
+    if not phone_line:
+        raise HTTPException(503)
+    try:
+        await voice.ring(phone_line, ring.to)
+    except TwilioException as e:  # e.g. a trial account may only ring verified numbers
+        raise HTTPException(502, getattr(e, "msg", "Twilio refused the call")) from e
+    return {"calling": True}

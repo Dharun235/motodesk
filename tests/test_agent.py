@@ -76,7 +76,7 @@ def test_audio_transcripts_and_tool_round_trip(monkeypatch):
     ]]
     events, sent = run_call(monkeypatch, script, lambda call: call.audio(b"\x00" * 320))
     kinds = [k for k, _ in events]
-    assert kinds == ["heard", "audio", "said", "said", "turn"]  # the tool pause is not reported as a finished turn
+    assert kinds == ["heard", "audio", "said", "tool", "said", "turn"]  # the tool pause is not reported as a finished turn
     assert sent[0] == ("audio", 320)
     assert sent[1][0] == "tool" and sent[1][1][0]["bike"] == "TVS Ntorq 125"
 
