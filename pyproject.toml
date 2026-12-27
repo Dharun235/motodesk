@@ -1,7 +1,7 @@
 [project]
 name = "motodesk"
 version = "0.1.0"
-description = "Voice AI front desk for multi-brand bike showrooms (Gemini Live + Twilio Media Streams)"
+description = "Multilingual voice AI front desk for bike showrooms (Twilio Agent Connect + Gemini Live)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

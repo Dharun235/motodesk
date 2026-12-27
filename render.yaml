@@ -19,7 +19,7 @@ services:
         sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
-      - key: TALK_PASSWORD  # the /talk page: call Maya from a browser
+      - key: TALK_PASSWORD  # call Maya from the home page
         sync: false
       - key: STAFF_PHONE
         sync: false

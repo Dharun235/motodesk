@@ -1,12 +1,14 @@
 # MotoDesk
 
-**A voice AI front desk for multi-brand bike showrooms.** Call the showroom's number and Maya answers. She handles what callers ask all day: *which bikes are in stock, what colours, on-road price, EMI, exchange, offers.* Then she gets work done: books test rides, texts the details, remembers the caller for next time, writes up every call for the sales team, and hands over to a salesperson when a human is needed. She speaks Tamil (set `LANGUAGE` to switch; Gemini Live also supports English and Hindi).
+**A voice AI front desk that answers a bike showroom's calls in the caller's language.** Maya picks up in English, asks which language you want, and carries on in it. Change language in the middle of a booking and she changes with you, with nothing lost. She checks stock and prices, works out loan payments, books test rides, remembers callers, and writes up every call for the sales team.
 
-Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 (The Voice AI Agent).
+Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 (The Voice AI Agent), with Twilio Agent Connect, Media Streams, the Twilio Voice JavaScript SDK and Gemini Live.
+
+**Try it:** https://motodesk-4zgs.onrender.com calls Maya from your browser (visitor password needed). The free host sleeps when idle, so the first load can take a minute.
 
 ## Why
 
-A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Is Activa there in blue?", "Pulsar on-road price?", "EMI for Jupiter with 20k down?" Staff on the floor can't answer every ring, so callers drop off and the sale goes to the next showroom. MotoDesk answers every caller instantly, from the showroom's live stock list, and turns each call into a booking or a lead.
+A multi-brand two-wheeler showroom gets enquiry calls all day: "Is the Activa there in blue?", "Pulsar on-road price?", "EMI for a Jupiter with 20k down?" Staff on the floor can't answer every ring, and in an Indian city the next caller may speak Tamil, Hindi, Malayalam or English. A missed or misunderstood call is a sale for the next showroom. MotoDesk answers at once, from the showroom's own stock list, in the caller's language, and hands the staff a lead they can read in theirs.
 
 ## What it does
 
@@ -22,38 +24,49 @@ A multi-brand two-wheeler showroom in India gets enquiry calls all day: "Is Acti
 | "Is it there in red?" (it isn't) | `notify_when_in_stock`: waitlist so staff call when it arrives |
 | "Can you do a better price?" | `request_callback` for a salesperson (or `transfer_to_staff` live, on a phone line) |
 | "Send me that" | `send_sms` (phone line only) |
-| (after every call) | **Memory:** Gemini writes a summary (name, interest, budget, hot/warm/cold, follow-up). Next time that caller rings, Maya picks up where they left off. |
+| "Can we speak Tamil?" / "En español, por favor" | Switches on the spot and keeps everything already agreed |
+| (after every call) | **Memory:** Gemini writes a summary in the staff's language (caller's language, name, interest, budget, hot/warm/cold, follow-up). Next time that caller rings, Maya picks up where they left off. |
 
-The owner sees call summaries, test rides, callback requests and the waitlist at `/leads` and in a Google Sheet.
+Two web pages, each behind its own password and available in English, Tamil and Hindi:
+
+- **`/`** calls Maya from the browser, with live captions and a receipt for each booking. The audio is a real Twilio call.
+- **`/admin`** shows staff the calls (summary, next step, conversation), coming test rides, callbacks and the waiting list, and can have Maya phone a customer.
+
+The same records go to a Google Sheet.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     Phone((Phone caller)) -- PSTN --> Twilio[Twilio number] -- "Agent Connect /twiml + /ws<br/>8 kHz mu-law" --> App
+    Browser((Browser caller)) -- Voice JS SDK --> Twilio
+    App -. "captions and receipts<br/>(call messages)" .-> Browser
+    Staff((Staff)) -- /admin --> App
     App <-- "Live API: audio both ways,<br/>function calling, barge-in" --> Live[Gemini Live]
     App --- DB[(showroom.json, knowledge.md<br/>SQLite: calls, test rides)]
     App -. after call .-> Sum[Gemini Flash-Lite<br/>call summary = memory]
 ```
 
-- **Gemini Live** is speech-to-speech: it hears the caller, detects when they stop or interrupt, calls our tools, and speaks the answer, in any of 70+ languages. One model, no separate STT/TTS.
+- **Gemini Live** is speech-to-speech: it hears the caller, detects when they stop or interrupt, calls our tools, and speaks the answer. One model, no separate STT/TTS, so no language has to be picked before the call: Maya follows whatever the caller speaks. The scripted calls check English, Tamil, Hindi, Spanish and a switch in mid-booking.
 - **The call path:** built on [Twilio Agent Connect](https://www.twilio.com/docs/conversations/agent-connect) (TAC). A caller dials the Twilio number; Twilio posts to TAC's `/twiml`, which answers with `<Connect><Stream>`, so the call's audio flows over TAC's `/ws` WebSocket to MotoDesk's TAC voice provider (`motodesk/voice.py`), which bridges it to Gemini Live. Both routes reject requests without a valid Twilio signature. Calls Maya places go out through the same channel. `motodesk/audio.py` converts Twilio's 8 kHz mu-law to Gemini's PCM and back.
-- **From a browser:** `/talk` uses the [Twilio Voice JavaScript SDK](https://www.twilio.com/docs/voice/sdks/javascript). `TALK_PASSWORD` buys a 15-minute access token that can only dial Maya's TwiML app; the call then takes the same `/twiml` and `/ws` path, limits and memory as a phone call.
+- **From a browser:** the home page uses the [Twilio Voice JavaScript SDK](https://www.twilio.com/docs/voice/sdks/javascript). Signing in with `TALK_PASSWORD` gives a 15-minute access token that can only dial Maya's TwiML app; the call then takes the same `/twiml` and `/ws` path, limits and memory as a phone call. Captions and booking receipts reach the page as Voice SDK [call messages](https://www.twilio.com/docs/voice/sdks/call-message-events).
 - **Spend cutoff:** a Twilio usage trigger posts to `/spend` when a day's spend passes the alert; Maya then takes no more calls that day.
 - **Barge-in:** when the caller talks over Maya, Gemini stops and the app clears the audio already queued at Twilio.
 - **Hang-up and transfer** wait until the goodbye has actually played (a Media Streams `mark`), then the call is redirected to `<Dial>` (the salesperson) or `<Hangup/>`.
 - **Knowledge:** `data/knowledge.md` holds researched Tamil Nadu buying facts (road tax slabs, insurance rules, registration, finance norms, exchange, service, EV subsidy). Prices and stock always come from tools, never from memory.
 - **Guard rails:**
-  - Staff handoff (`STAFF_PHONE`): Maya puts the caller through to a salesperson.
+  - Staff handoff (`STAFF_PHONE`): Maya puts a phone caller through to a salesperson. Browser visitors get a callback request instead, so a public link never rings someone's phone.
   - Bookings, changes and cancellations need the caller's confirmed yes (`caller_confirmed`); only the caller who booked can change one.
-  - Limits that keep usage inside Gemini's free tier and the Twilio budget: per call (`MAX_CALL_SECONDS`), per caller per day (`PERSON_MINUTES`, `CALLS_PER_DAY`), all callers per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`). Over a limit, the caller hears a short Tamil message and the call ends. Maya knows the limits and the time left in the call.
-  - Twilio signature checks, no full phone numbers in logs, dashboard behind a password.
+  - Limits that keep usage inside Gemini's free tier and the Twilio budget: per call (`MAX_CALL_SECONDS`), per caller per day (`PERSON_MINUTES`, `CALLS_PER_DAY`), all callers per day (`DAILY_MINUTES`), and simultaneous calls (`MAX_CONCURRENT_CALLS`). Over a limit, the caller hears a short message and the call ends. Maya knows the limits and the time left in the call.
+  - Twilio signature checks, no full phone numbers in logs, both web pages behind signed sign-in cookies that expire.
 
 | File | Role |
 |---|---|
-| `motodesk/app.py` | Mounts the Agent Connect phone routes, `/leads` dashboard, `/` shows the number |
+| `motodesk/app.py` | Mounts the Agent Connect phone routes, the call page, and the admin page with its data |
+| `motodesk/auth.py` | Password sign-in for callers (`TALK_PASSWORD`) and staff (`DASHBOARD_PASSWORD`) |
+| `motodesk/web/` | The two pages; `common.js` holds their text in English, Tamil and Hindi |
 | `motodesk/voice.py` | Twilio Agent Connect voice provider: Media Stream <-> one Gemini Live `Call`, greeting, hang-up/transfer |
-| `motodesk/browser.py` | `/talk`: call Maya from a browser (Voice JS SDK), behind `TALK_PASSWORD` |
+| `motodesk/browser.py` | Calls from a browser: Voice JS SDK access tokens and live captions |
 | `motodesk/limits.py` | Daily call limits per caller and in total |
 | `motodesk/phone.py` | `motodesk-phone point` (set the number's webhook and the browser app), `motodesk-phone alert 2` (daily spend cutoff) and `motodesk-phone call +91…` (Maya calls out) |
 | `motodesk/agent.py` | One call: persona and knowledge prompt, Gemini Live session, tools, barge-in, end/transfer |
@@ -87,11 +100,11 @@ brew install cloudflared   # once
 uv run motodesk-dev
 ```
 
-This opens a free cloudflared tunnel, points `TWILIO_PHONE_NUMBER`'s voice webhook at it, and starts the server. Call the number. Dashboard: the printed link + `/leads` (any username, `DASHBOARD_PASSWORD`).
+This opens a free cloudflared tunnel, points `TWILIO_PHONE_NUMBER`'s voice webhook at it, and starts the server. Call the number. Set `TALK_PASSWORD` and `DASHBOARD_PASSWORD` in `.env` to use the printed link (call page) and `/admin`.
 
 **Tests:** `uv run pytest -q` (offline; Gemini Live is replaced by a scripted session).
 
-**Scripted calls:** `uv run motodesk-eval` plays nine caller scenarios against the real model (stock, EMI, recommendation, exchange, booking with and without a yes, change of mind, waitlist, human handoff) and checks the tools used and the database.
+**Scripted calls:** `uv run motodesk-eval` plays 15 caller scenarios against the real model (languages, stock, EMI, recommendation, exchange, booking with and without a yes, change of mind, waitlist, human handoff) and checks the tools used and the database.
 
 ## Host it for free
 
@@ -111,6 +124,8 @@ Gemini's free tier covers the Live voice model and summaries (with daily limits;
 ## Notes
 
 - SMS needs a funded Twilio account; without one, texts are skipped and logged. SMS to Indian numbers also needs DLT registration.
+- `STAFF_LANGUAGE` (default English) sets the language of call summaries and booking notes. Callers can speak any language.
+- A Twilio trial account only connects phone calls to and from verified numbers; calls from the browser page work for anyone with the password.
 - Models: `LIVE_MODEL` (default `gemini-3.8-live`) and `MODEL` for summaries (default `gemini-3.5-flash-lite`).
 
 ## License
