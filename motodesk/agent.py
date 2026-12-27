@@ -21,6 +21,9 @@ from motodesk.store import BIKES, SHOWROOM
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 VOICE = os.environ.get("VOICE", "")  # optional Gemini prebuilt voice name; empty = model default
 PAUSE_MS = int(os.environ.get("PAUSE_MS", "1300"))  # silence before Maya treats the caller's turn as finished
+# Hints for the caller's transcript only; Maya understands others too. Without them Tamil is written as Hindi, and a
+# longer list made Spanish and Hindi worse.
+HEARD_LANGUAGES = ["en-IN", "ta-IN", "hi-IN"]
 STAFF_LANGUAGE = os.environ.get("STAFF_LANGUAGE", "English")  # what the showroom reads: call summaries and booking notes
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "600"))  # caps cost and abuse on public lines
 KNOWLEDGE = (Path(__file__).parent.parent / "data" / "knowledge.md").read_text()
@@ -94,7 +97,7 @@ def live_config(phone: str, about: str = "") -> types.LiveConnectConfig:
         system_instruction=f"{SYSTEM}\n\n{context}",
         tools=TOOLS,
         speech_config=types.SpeechConfig(voice_config=voice),  # no language_code: Maya follows the caller's language
-        input_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=HEARD_LANGUAGES),
         realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
             start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,  # phone speakers leak Maya's voice into the mic
             end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # people pause mid-sentence to think
