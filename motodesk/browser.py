@@ -90,6 +90,7 @@ class Captions:
                 else:
                     batch.append(item)
             try:
-                await asyncio.to_thread(self._messages.create, content=json.dumps(batch, ensure_ascii=False))
+                content = json.dumps({"captions": batch}, ensure_ascii=False)  # Twilio only takes a JSON object, not a list
+                await asyncio.to_thread(self._messages.create, content=content)
             except Exception as e:  # captions are an extra: the call goes on without them
                 print(f"[captions] {e!r}")

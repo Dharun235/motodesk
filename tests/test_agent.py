@@ -6,6 +6,7 @@ from types import SimpleNamespace as NS
 from google.genai import types
 
 from motodesk import agent, memory
+from motodesk.store import SHOWROOM
 
 
 def content(**kw):
@@ -111,4 +112,4 @@ def test_call_time_left_counts_down_from_the_limit(monkeypatch):
     _, sent = run_call(monkeypatch, [[tool_call("call_time_left")]], lambda call: call.say("how long?"))
     left = [r for kind, r in sent if kind == "tool"][0][0]
     assert 0 <= left["minutes"] * 60 + left["seconds"] <= agent.MAX_CALL_SECONDS
-    assert "Sendil Kumar" in agent.SYSTEM
+    assert SHOWROOM["owner"] in agent.SYSTEM

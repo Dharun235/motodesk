@@ -167,7 +167,7 @@ $('start').addEventListener('submit', async event => {
     call.on('accept', answered);
     call.on('error', failed);
     call.on('disconnect', () => { if (call) idle('ended'); });
-    call.on('messageReceived', message => (typeof message.content === 'string' ? JSON.parse(message.content) : message.content).forEach(caption));
+    call.on('messageReceived', message => (typeof message.content === 'string' ? JSON.parse(message.content) : message.content).captions.forEach(caption));
   } catch (error) { failed(error); }
 });
 $('hangup').addEventListener('click', () => call?.disconnect());

@@ -178,7 +178,8 @@ def test_captions_arrive_in_order_and_joined(monkeypatch):
         captions.close()
 
     asyncio.run(main())
-    assert sent == [[{"kind": "said", "data": "Hola, soy Maya"}, {"kind": "turn", "data": None}, {"kind": "heard", "data": "Hola"}]]
+    assert sent == [{"captions": [{"kind": "said", "data": "Hola, soy Maya"}, {"kind": "turn", "data": None},
+                                  {"kind": "heard", "data": "Hola"}]}]
 
 
 def test_browser_call_is_limited_like_a_phone_call():
