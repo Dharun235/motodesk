@@ -4,10 +4,11 @@ import os
 from collections import Counter
 
 from fastapi.testclient import TestClient
+from twilio.jwt.access_token import AccessToken
 from twilio.request_validator import RequestValidator
 
 from motodesk import app as app_module
-from motodesk import limits, voice
+from motodesk import browser, limits, voice
 from motodesk.agent import MAX_CALL_SECONDS
 
 client = TestClient(app_module.app)
@@ -87,3 +88,37 @@ def test_health_and_home_show_the_phone_line(monkeypatch):
 
 def test_leads_requires_password():
     assert client.get("/leads").status_code == 401
+
+
+def test_talk_page_is_off_without_a_password():
+    assert client.get("/talk").status_code == 404
+    assert client.post("/talk/token", json={"password": ""}).status_code == 404
+
+
+def test_talk_token_needs_the_password_and_only_dials_maya(monkeypatch):
+    monkeypatch.setenv("TALK_PASSWORD", "bike")
+    monkeypatch.setattr(browser, "WRONG_PASSWORD_DELAY", 0)
+    monkeypatch.setattr(browser, "app_sid", lambda: "AP1")
+    visitor = TestClient(app_module.app)
+    assert visitor.get("/talk").status_code == 200
+    assert visitor.post("/talk/token", json={"password": "car"}).status_code == 401
+
+    def grants():
+        jwt = visitor.post("/talk/token", json={"password": "bike"}).json()["token"]
+        return AccessToken.from_jwt(jwt, os.environ["TWILIO_API_SECRET"]).payload["grants"]
+
+    first = grants()
+    assert first["voice"]["outgoing"]["application_sid"] == "AP1" and "incoming" not in first["voice"]
+    assert first["identity"].startswith("web-") and grants()["identity"] == first["identity"]  # same browser, same caller
+
+
+def test_browser_call_is_limited_like_a_phone_call():
+    r = signed_post("/twiml", {"From": "client:web-0123456789abcdef", "To": "", "Direction": "inbound", "CallSid": "CA5"})
+    assert 'name="person" value="client:web-0123456789abcdef"' in r.text
+
+
+def test_spend_alert_stops_calls_for_the_day(monkeypatch):
+    monkeypatch.setattr(limits, "spend_stop", None)
+    assert client.post("/spend", data={"UsageCategory": "totalprice"}).status_code == 403 and limits.admit("+921")
+    assert signed_post("/spend", {"UsageCategory": "totalprice"}).status_code == 200
+    assert not limits.admit("+921")

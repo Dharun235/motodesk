@@ -9,6 +9,8 @@ import uvicorn
 from dotenv import load_dotenv
 from twilio.rest import Client
 
+from motodesk.browser import point_app
+
 PORT = 8080
 
 
@@ -25,14 +27,15 @@ def open_tunnel() -> tuple[subprocess.Popen, str]:
 
 
 def point_number(host: str) -> None:
-    """Set the Twilio number's voice webhook to https://host/twiml (Agent Connect's inbound-call route)."""
+    """Send calls to the Twilio number, and calls from the /talk page, to https://host/twiml (Agent Connect's route)."""
     client = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
     number = os.environ["TWILIO_PHONE_NUMBER"]
     matches = client.incoming_phone_numbers.list(phone_number=number)
     if not matches:
         raise SystemExit(f"{number} is not a number on this Twilio account")
     matches[0].update(voice_url=f"https://{host}/twiml", voice_method="POST")
-    print(f"[dev] phone {number} -> https://{host}/twiml")
+    point_app(client, host)
+    print(f"[dev] phone {number} and browser calls -> https://{host}/twiml")
 
 
 def main() -> None:

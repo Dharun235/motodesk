@@ -102,8 +102,8 @@ class MayaProvider(VoiceProvider):
 
         async def emit(kind: str, data: Any) -> None:
             if kind == "audio":
-                payload = base64.b64encode(audio.gemini_to_twilio(data)).decode()
-                await send({"event": "media", "streamSid": sid, "media": {"payload": payload}})
+                if mulaw := audio.gemini_to_twilio(data):  # a sliver can convert to nothing, and Twilio rejects empty media
+                    await send({"event": "media", "streamSid": sid, "media": {"payload": base64.b64encode(mulaw).decode()}})
             elif kind == "clear":
                 await send({"event": "clear", "streamSid": sid})
             elif kind == "end":
@@ -132,7 +132,8 @@ class MayaProvider(VoiceProvider):
     def _finish(self, call_sid: str, ending: dict) -> None:
         """Transfer to a salesperson or hang up, by redirecting the live call."""
         staff = os.environ.get("STAFF_PHONE", "")
-        body = f"<Dial>{escape(staff)}</Dial>" if ending.get("action") == "transfer" and staff else "<Hangup/>"
+        caller_id = escape(os.environ["TWILIO_PHONE_NUMBER"])  # a browser caller has no number of their own to show
+        body = f'<Dial callerId="{caller_id}">{escape(staff)}</Dial>' if ending.get("action") == "transfer" and staff else "<Hangup/>"
         self.channel._get_twilio_client().calls(call_sid).update(twiml=f"<Response>{body}</Response>")
 
 

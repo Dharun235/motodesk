@@ -19,6 +19,8 @@ services:
         sync: false
       - key: DASHBOARD_PASSWORD
         sync: false
+      - key: TALK_PASSWORD  # the /talk page: call Maya from a browser
+        sync: false
       - key: STAFF_PHONE
         sync: false
       - key: TWILIO_ACCOUNT_SID  # the phone line callers dial

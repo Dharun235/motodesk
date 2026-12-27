@@ -6,8 +6,8 @@ import tempfile
 os.environ["MOTODESK_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
 # A fake Twilio account, so the Agent Connect phone routes exist; tests sign their requests with this token.
 os.environ.update(TWILIO_ACCOUNT_SID="AC" + "0" * 32, TWILIO_AUTH_TOKEN="test-token", TWILIO_API_KEY="SK" + "0" * 32,
-                  TWILIO_API_SECRET="test-secret", TWILIO_PHONE_NUMBER="+15550000000", TWILIO_VOICE_PUBLIC_DOMAIN="testserver")
-for key in ("OWNER_PHONE", "STAFF_PHONE", "DASHBOARD_PASSWORD", "GOOGLE_SERVICE_ACCOUNT_JSON", "SHEET_ID"):
+                  TWILIO_API_SECRET="test-secret-long-enough-to-sign-tokens", TWILIO_PHONE_NUMBER="+15550000000", TWILIO_VOICE_PUBLIC_DOMAIN="testserver")
+for key in ("OWNER_PHONE", "STAFF_PHONE", "DASHBOARD_PASSWORD", "TALK_PASSWORD", "GOOGLE_SERVICE_ACCOUNT_JSON", "SHEET_ID"):
     os.environ[key] = ""  # set (empty) so the developer's .env can't leak into tests via load_dotenv
 
 

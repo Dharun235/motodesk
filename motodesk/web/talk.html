@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#24180f">
+<meta name="robots" content="noindex">
+<title>மாயாவிடம் பேசுங்கள்</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2.19.2/dist/twilio.min.js" crossorigin="anonymous"
+  integrity="sha384-thJvJ82wD+DqPAmv2BEiCAf7BGrG2q+uaBP+MkzHGg0iTGaeR4SrAgEB+Z7xxds9"></script>
+<style>
+  :root { --ink: #f6ead6; --muted: #cdb999; --gold: #e2b45c; --card: #2e2015; --line: #8a6d3f; --err: #f2a07b; --end: #b04a2c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px; color: var(--ink);
+    font: 400 17px/1.6 'Noto Sans Tamil', 'Tamil Sangam MN', system-ui, sans-serif;
+    background: radial-gradient(120% 55% at 50% 0%, #4a301b 0%, transparent 70%) #1a110a; }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  h1 { font-size: 26px; line-height: 1.35; margin: 0 0 8px; }
+  p { margin: 0; }
+  .hint { color: var(--muted); font-size: 16px; }
+  #ring { width: 112px; height: 112px; margin: 28px auto; border-radius: 50%; background: var(--card); border: 2px solid var(--gold);
+    display: grid; place-items: center; font-size: 36px; font-weight: 700; color: var(--gold); }
+  label { display: block; text-align: left; font-size: 15px; color: var(--muted); margin: 0 0 6px; }
+  input { width: 100%; min-height: 48px; padding: 10px 14px; font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; }
+  button { width: 100%; min-height: 52px; margin-top: 14px; font: inherit; font-weight: 700; border: 0; border-radius: 10px;
+    cursor: pointer; background: var(--gold); color: #24180f; }
+  button:disabled { opacity: .6; cursor: default; }
+  #mute { background: none; color: var(--ink); border: 1px solid var(--line); }
+  #hangup { background: var(--end); color: #fff; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  #status { min-height: 56px; margin-top: 18px; font-size: 16px; }
+  #status.error { color: var(--err); }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) { #ring { transition: box-shadow .12s linear; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>மாயாவிடம் பேசுங்கள்</h1>
+  <p class="hint">ஷோரூமின் AI உதவியாளர். பைக், விலை, டெஸ்ட் ரைடு பற்றி தமிழில் கேளுங்கள்.</p>
+  <div id="ring" aria-hidden="true">மா</div>
+  <form id="start">
+    <label for="password">கடவுச்சொல்</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button id="call">மாயாவை அழையுங்கள்</button>
+  </form>
+  <div id="live" hidden>
+    <button id="mute" type="button">மைக்கை நிறுத்து</button>
+    <button id="hangup" type="button">அழைப்பை முடி</button>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let call = null, device = null, clock = null;
+
+function say(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+
+function idle(text = '', error = false) {
+  clearInterval(clock);
+  device?.destroy();
+  call = device = null;
+  $('ring').style.boxShadow = '';
+  $('ring').textContent = 'மா';
+  $('live').hidden = true;
+  $('start').hidden = false;
+  $('call').disabled = false;
+  say(text, error);
+}
+
+const TOKEN_ERRORS = { 401: 'கடவுச்சொல் தவறு. மீண்டும் முயற்சி செய்யுங்கள்.' };
+const MIC_ERRORS = [31401, 31402];  // Twilio: microphone refused, microphone unavailable
+
+function failed(error) {
+  console.error(error);
+  idle(MIC_ERRORS.includes(error.code) ? 'மைக் அனுமதி தேவை. உலாவி அமைப்பில் மைக்கை அனுமதித்து மீண்டும் அழையுங்கள்.'
+    : 'இணைக்க முடியவில்லை. இணையத்தை சரிபார்த்து மீண்டும் அழையுங்கள்.', true);
+}
+
+function answered() {
+  $('start').hidden = true;
+  $('live').hidden = false;
+  $('mute').textContent = 'மைக்கை நிறுத்து';
+  $('hangup').focus();
+  const began = Date.now();
+  const tick = () => {
+    const s = Math.floor((Date.now() - began) / 1000);
+    $('ring').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick();
+  clock = setInterval(tick, 1000);
+  say('இணைந்தது. பேசுங்கள்.');
+}
+
+$('start').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('call').disabled = true;
+  say('இணைக்கிறது… மைக் அனுமதி கேட்டால் அனுமதியுங்கள்.');
+  try {
+    const reply = await fetch('/talk/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: $('password').value }) });
+    if (!reply.ok) return idle(TOKEN_ERRORS[reply.status] || 'இப்போது அழைக்க முடியவில்லை. சிறிது நேரம் கழித்து முயற்சி செய்யுங்கள்.', true);
+    device = new Twilio.Device((await reply.json()).token, { codecPreferences: ['opus', 'pcmu'], closeProtection: true });
+    device.on('error', failed);
+    call = await device.connect();
+    call.on('accept', answered);
+    call.on('error', failed);
+    call.on('disconnect', () => { if (call) idle('அழைப்பு முடிந்தது. நன்றி!'); });
+    call.on('volume', (_mic, maya) => { if (!calm.matches) $('ring').style.boxShadow = `0 0 0 ${Math.round(maya * 36)}px rgba(226,180,92,.25)`; });
+  } catch (error) { failed(error); }
+});
+
+$('hangup').addEventListener('click', () => call?.disconnect());
+$('mute').addEventListener('click', () => {
+  const muted = !call.isMuted();
+  call.mute(muted);
+  $('mute').textContent = muted ? 'மைக்கை இயக்கு' : 'மைக்கை நிறுத்து';
+});
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ Counters live in memory: a restart (rare with the keep-alive ping) resets them.
 import os
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from motodesk.agent import MAX_CALL_SECONDS
@@ -20,6 +20,7 @@ calls_today: Counter = Counter()  # (quota day, caller) -> calls started
 seconds_used: Counter = Counter()  # quota day -> seconds of talk, all callers
 person_seconds: Counter = Counter()  # (quota day, caller) -> seconds of talk
 live_calls = 0
+spend_stop = None  # the UTC day Twilio's spend alert fired; no more calls that day
 
 
 def quota_day():
@@ -34,9 +35,17 @@ def person_seconds_left(who: str) -> int:
     return max(0, int(PERSON_MINUTES * 60 - person_seconds[(quota_day(), who)]))
 
 
+def stop_for_today() -> None:
+    """Twilio reported today's spend is over the alert: refuse new calls until midnight UTC, when its daily count restarts."""
+    global spend_stop
+    spend_stop = datetime.now(UTC).date()
+
+
 def admit(who: str) -> bool:
     """True, and the call is counted, if this caller may talk to Maya now."""
     key = (quota_day(), who)
+    if spend_stop == datetime.now(UTC).date():
+        return False
     if live_calls >= MAX_CONCURRENT or seconds_left() < 30 or person_seconds_left(who) < 30 or calls_today[key] >= CALLS_PER_DAY:
         return False
     calls_today[key] += 1

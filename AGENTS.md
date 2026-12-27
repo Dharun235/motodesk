@@ -22,6 +22,7 @@ Rules for any human or AI agent writing code in this repo.
 ## Layout
 - `motodesk/app.py`    Mounts the Twilio Agent Connect phone routes; leads dashboard.
 - `motodesk/voice.py`  Agent Connect voice provider: Media Stream <-> Gemini Live `Call`.
+- `motodesk/browser.py` The /talk page: calls from a browser (Voice JS SDK access tokens).
 - `motodesk/limits.py` Daily call limits.
 - `motodesk/agent.py`  One call: Gemini Live session, interruptions, tool dispatch, end/transfer.
 - `motodesk/memory.py` Post-call summaries = caller memory.

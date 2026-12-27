@@ -2,7 +2,7 @@
 
 A caller dials the Twilio number; Twilio posts to /twiml, which connects the call's audio to /ws, where Maya
 (one `Call`, Gemini Live) talks with them. Both routes come from Twilio Agent Connect and only accept requests signed
-with the account's auth token. Bookings and call summaries show on /leads and in the Google Sheet.
+with the account's auth token. The /talk page places the same call from a browser. Bookings and call summaries show on /leads and in the Google Sheet.
 """
 
 import os
@@ -17,22 +17,32 @@ from fastapi import Depends, FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 
-from motodesk import sheets, voice  # noqa: E402
+from motodesk import browser, limits, sheets, tools, voice  # noqa: E402
 from motodesk.store import SHOWROOM, rows  # noqa: E402
 
 app = FastAPI(title="MotoDesk")
 phone_line = None  # the TAC VoiceChannel, when Twilio is configured
 if voice.configured():
     from tac.server import TACFastAPIServer
+    from tac.server.signature_validation import build_http_signature_dependency
 
     tac, phone_line = voice.build()
     TACFastAPIServer(tac=tac, voice_channel=phone_line, app=app)  # adds the signed /twiml and /ws routes and call events
+    app.include_router(browser.router)
+
+    @app.post("/spend", dependencies=[Depends(build_http_signature_dependency(os.environ["TWILIO_AUTH_TOKEN"]))])
+    def spend_alert() -> dict:
+        """Twilio's usage trigger: today's spend passed the alert, so take no more calls today and tell the owner."""
+        limits.stop_for_today()
+        tools.notify_owner("MotoDesk: Twilio spend passed today's alert. Maya takes no more calls until tomorrow.")
+        return {"stopped": True}
 
 
 @app.get("/health")
 def health() -> dict:
     """For the host's health check and a keep-alive ping (free hosts sleep after 15 idle minutes)."""
     return {"ok": True, "sheets": sheets.book() is not None, "phone": phone_line is not None,
+            "talk": phone_line is not None and browser.enabled(),
             "staff_phone": bool(os.environ.get("STAFF_PHONE"))}
 
 
@@ -43,6 +53,7 @@ def home() -> str:
     return (f"<html lang=ta><head><meta name=viewport content='width=device-width'><title>{escape(SHOWROOM['name'])}</title></head>"
             f"<body style='font-family:sans-serif;margin:2em'><h1>{escape(SHOWROOM.get('name_tamil', SHOWROOM['name']))}</h1>"
             + (f"<p>மாயாவிடம் பேச அழையுங்கள்: <a href='tel:{number}'>{number}</a></p>" if number else "<p>தொலைபேசி எண் விரைவில்.</p>")
+            + ("<p><a href='/talk'>உலாவியிலிருந்தே அழையுங்கள்</a></p>" if phone_line and browser.enabled() else "")
             + "</body></html>")
 
 
