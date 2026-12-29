@@ -55,7 +55,7 @@ def test_writes_mirror_and_restore(monkeypatch):
 def test_old_english_tab_still_restores(monkeypatch):
     book = FakeBook()
     book.add_worksheet("waitlist", 1, 1).values = [["id", "ts", "phone", "name", "contact", "bike_id", "colour"],
-                                                   ["7", "t", "+91", "Ravi", "+91", "tvs-iqube", "Grey"]]
+                                                   ["7", "t", "+91", "Ravi", "+91", "nilavu-teal", "Grey"]]
     monkeypatch.setattr(sheets, "book", lambda: book)
     assert sheets.load("waitlist")[0]["name"] == "Ravi" and sheets.load("nothing") == []
 

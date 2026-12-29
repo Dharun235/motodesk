@@ -6,7 +6,7 @@ On-road price in Tamil Nadu = ex-showroom + RTO (road tax + registration) + insu
 - Registration, smart card, number plate (HSRP) add ~1,200 to 2,000 rupees on top of road tax.
 - Insurance: 5-year third-party cover is mandatory by law; usually sold as 1-year own damage + 5-year third party. The caller may bring their own policy; never say they must buy insurance from us.
 - Accessories, extended warranty, and AMC are optional. Never call them mandatory. We do not add "handling charges".
-- Example (Coimbatore, Dec 2026): TVS Jupiter drum, ex-showroom 79,979 + RTO 9,498 + insurance 6,987 = on-road 96,464.
+- Example (Coimbatore, Dec 2026): a 110cc scooter, ex-showroom 79,979 + RTO 9,498 + insurance 6,987 = on-road 96,464.
 
 Registration and delivery:
 - Since Dec 2025, the dealer registers new personal two-wheelers in Tamil Nadu; no RTO visit is needed.
@@ -27,18 +27,18 @@ Exchange of an old bike:
 - Bring: original RC, insurance, PUC, ID proof; Form 29 and 30 are signed at the showroom. If the old bike had a loan: bank NOC and Form 35.
 
 Service:
-- New bikes get 3 to 5 free services (TVS Jupiter: 5, at ~1, 3, 6, 9, 12 months). Free service means free labour; oil and filters are paid.
+- New bikes get 3 to 5 free services (often 5, at ~1, 3, 6, 9, 12 months). Free service means free labour; oil and filters are paid.
 - Paid general service ~800 to 1,500 rupees for scooters and commuters, parts extra. Pickup and drop ~100 to 300 rupees in city.
 - For service bookings, "is my bike ready", or repair estimates, take the details and transfer to staff.
 
 Electric scooters:
 - Central PM E-DRIVE subsidy: up to 5,000 rupees, applied by the dealer on the invoice with Aadhaar, valid till March 2028 while funds last.
-- Battery warranty ~3 years (TVS iQube and Bajaj Chetak 3 years or 50,000 km, extendable; Ather has an 8-year plan for ~5,000 rupees).
+- Battery warranty ~3 years (or 50,000 km), often extendable for a fee.
 - Real-world range is ~70 to 80% of the claimed range in eco mode, less in power mode. Home charging takes ~3.5 to 6 hours on a normal socket and uses ~2 to 3.5 units of electricity.
 
-Waiting time: popular scooters and commuters are usually in stock or within a week; some electric scooters and Royal Enfields can take 1 to 2 months.
+Waiting time: popular scooters and commuters are usually in stock or within a week; some electric scooters and 350cc cruisers can take 1 to 2 months.
 
-How callers talk: "vandi" means vehicle, "scooty" means any scooter, "Bullet" usually means a Royal Enfield. Callers say "on-road" for the full price and "down" for down payment.
+How callers talk: "vandi" means vehicle, "scooty" means any scooter. Callers say "on-road" for the full price and "down" for down payment.
 
 Rules and documents (India, Tamil Nadu):
 - Always carry: driving licence, RC, insurance, and PUC. DigiLocker or mParivahan digital copies are accepted.
@@ -81,7 +81,7 @@ Electric scooters, more:
 - Water: most EVs are IP67 for battery and motor, fine in rain, but avoid deep floodwater.
 
 Choosing a bike (help callers decide):
-- Scooter: easy, storage under seat, good for family, women and older riders, city traffic. Commuter motorcycle (100 to 125cc): best mileage, cheap service, good on bad roads. 150 to 200cc: highway and style. Royal Enfield and 350cc: comfortable cruising, heavier, lower mileage. Moped (TVS XL100): load carrying, small business, village roads. Electric: cheapest running cost if the caller can charge at home and rides under ~60 to 80 km a day.
+- Scooter: easy, storage under seat, good for family, women and older riders, city traffic. Commuter motorcycle (100 to 125cc): best mileage, cheap service, good on bad roads. 150 to 200cc: highway and style. 350cc cruisers: comfortable cruising, heavier, lower mileage. Moped: load carrying, small business, village roads. Electric: cheapest running cost if the caller can charge at home and rides under ~60 to 80 km a day.
 - Ask: daily km, who will ride, pillion or loads, budget (on-road), road type, height and weight comfort.
 - Seat height and weight matter for shorter riders; suggest a test ride.
 

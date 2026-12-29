@@ -29,7 +29,7 @@ CONTACT = {"type": "string", "description": "A number to reach the caller on. Le
 SCHEMAS = [
     {"name": "search_bikes", "description": "Find bikes in the showroom by brand, type, or on-road budget. Use for open questions like 'scooters under 1 lakh'.",
      "parameters": _obj({
-         "brand": {"type": "string", "description": "e.g. Honda, TVS, Royal Enfield"},
+         "brand": {"type": "string", "description": "e.g. Tamvora, Nilavu, Kottai"},
          "type": {"type": "string", "enum": ["scooter", "commuter", "sports", "cruiser", "electric scooter"]},
          "max_on_road_price": {"type": "integer", "description": "Budget in rupees, on-road"},
          "in_stock_only": {"type": "boolean"}}, [])},
@@ -47,7 +47,7 @@ SCHEMAS = [
          "months": {"type": "integer", "enum": [12, 18, 24, 36]}}, ["bike", "down_payment", "months"])},
     {"name": "exchange_estimate", "description": "Rough exchange value range for the caller's old two-wheeler. Ask model, year, kilometres and condition first.",
      "parameters": _obj({
-         "old_bike": {"type": "string", "description": "Brand and model, e.g. Honda Activa 5G"},
+         "old_bike": {"type": "string", "description": "Brand and model, e.g. Tamvora Mynah"},
          "year": {"type": "integer", "description": "Year of purchase"},
          "km": {"type": "integer", "description": "Odometer reading"},
          "condition": {"type": "string", "enum": list(CONDITION)},

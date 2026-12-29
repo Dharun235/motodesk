@@ -8,17 +8,17 @@ Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1 
 
 ## Why
 
-A multi-brand two-wheeler showroom gets enquiry calls all day: "Is the Activa there in blue?", "Pulsar on-road price?", "EMI for a Jupiter with 20k down?" Staff on the floor can't answer every ring, and in an Indian city the next caller may speak Tamil, Hindi, Malayalam or English. A missed or misunderstood call is a sale for the next showroom. MotoDesk answers at once, from the showroom's own stock list, in the caller's language, and hands the staff a lead they can read in theirs.
+A multi-brand two-wheeler showroom gets enquiry calls all day: "Is the Mynah there in blue?", "Drongo on-road price?", "EMI for a Bulbul with 20k down?" Staff on the floor can't answer every ring, and in an Indian city the next caller may speak Tamil, Hindi, Malayalam or English. A missed or misunderstood call is a sale for the next showroom. MotoDesk answers at once, from the showroom's own stock list, in the caller's language, and hands the staff a lead they can read in theirs.
 
 ## What it does
 
 | Caller says | Maya does |
 |---|---|
 | "Scooters under one lakh?" | `search_bikes` across all brands, cheapest first |
-| "Activa in blue available?" | `bike_details`: variants, on-road price, colours in and out of stock, offers |
+| "Mynah in blue available?" | `bike_details`: variants, on-road price, colours in and out of stock, offers |
 | "EMI with twenty thousand down, two years?" | `emi_quote` at the showroom's loan rate |
 | "Which scooter for my wife, around one lakh?" | `recommend_bikes`: top three for the need and budget, with reasons |
-| "2019 Splendor, forty thousand km, what will you give?" | `exchange_estimate`: a value range from age, km and condition, plus documents to bring |
+| "2019 Sparrow, forty thousand km, what will you give?" | `exchange_estimate`: a value range from age, km and condition, plus documents to bring |
 | "Can I ride it Saturday evening?" | `book_test_ride`, only after reading the details back and getting a yes |
 | "Move my test ride to Sunday" / "cancel it" | `my_test_rides`, `change_test_ride`, `cancel_test_ride` (only the caller who booked it) |
 | "Is it there in red?" (it isn't) | `notify_when_in_stock`: waitlist so staff call when it arrives |

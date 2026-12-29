@@ -68,9 +68,9 @@ def run_call(monkeypatch, script, actions, phone="+911234"):
 
 def test_audio_transcripts_and_tool_round_trip(monkeypatch):
     script = [[
-        content(input_transcription=NS(text="Ntorq price?")),
+        content(input_transcription=NS(text="Toucan price?")),
         content(model_turn=NS(parts=[NS(inline_data=NS(data=b"\x00\x01"))]), output_transcription=NS(text="One moment.")),
-        tool_call("bike_details", bike="ntorq"),
+        tool_call("bike_details", bike="toucan"),
         content(turn_complete=True),
         content(output_transcription=NS(text="About ninety thousand.")),
         content(turn_complete=True),
@@ -79,7 +79,7 @@ def test_audio_transcripts_and_tool_round_trip(monkeypatch):
     kinds = [k for k, _ in events]
     assert kinds == ["heard", "audio", "said", "tool", "said", "turn"]  # the tool pause is not reported as a finished turn
     assert sent[0] == ("audio", 320)
-    assert sent[1][0] == "tool" and sent[1][1][0]["bike"] == "TVS Ntorq 125"
+    assert sent[1][0] == "tool" and sent[1][1][0]["bike"] == "Nilavu Toucan 125"
 
 
 def test_end_call_ends_after_goodbye(monkeypatch):
@@ -89,7 +89,7 @@ def test_end_call_ends_after_goodbye(monkeypatch):
 
 
 def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
-    script = [[tool_call("emi_quote", bike="ntorq"), tool_call("transfer_to_staff", reason="discount")]]
+    script = [[tool_call("emi_quote", bike="toucan"), tool_call("transfer_to_staff", reason="discount")]]
     _, sent = run_call(monkeypatch, script, lambda call: call.say("hi"))
     results = [r for kind, r in sent if kind == "tool"]
     assert "error" in results[0][0] and "error" in results[1][0]
