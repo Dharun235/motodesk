@@ -117,6 +117,7 @@ class Call:
         self.transcript: list[tuple[str, str]] = []  # (speaker, text), merged per turn, for memory
         self.pending: dict | None = None  # end/transfer to perform once the goodbye has been spoken
         self.tool_turn = False  # the current model turn stopped to call a tool
+        self.refused_at = -1  # how many turns the caller had taken when a booking was last refused for want of a yes
 
     async def __aenter__(self):
         self._ctx = client().aio.live.connect(model=MODEL, config=live_config(self.phone, self.about))
@@ -184,13 +185,22 @@ class Call:
             print(f"[tool] {c.name} {json.dumps(c.args, ensure_ascii=False)}")
             self.tools_used.append(c.name)
             try:
-                out = self._control(c.name, dict(c.args or {})) if c.name in tools.CALL_CONTROL \
-                    else await tools.run(c.name, dict(c.args or {}), self.phone)
+                args = self._confirmed(dict(c.args or {}))
+                out = self._control(c.name, args) if c.name in tools.CALL_CONTROL else await tools.run(c.name, args, self.phone)
             except Exception as e:  # the model should hear about bad args and recover, not crash the call
                 out = {"error": repr(e)}
             await self.emit("tool", {"name": c.name, "result": out})
             responses.append(types.FunctionResponse(id=c.id, name=c.name, response={"result": out}))
         await self.session.send_tool_response(function_responses=responses)
+
+    def _confirmed(self, args: dict) -> dict:
+        """Once refused for want of a yes, a booking tool stays refused until the caller has spoken again."""
+        if "caller_confirmed" in args:
+            turns = sum(who == "caller" for who, _ in self.transcript)
+            args["caller_confirmed"] = bool(args["caller_confirmed"]) and turns > self.refused_at
+            if not args["caller_confirmed"]:
+                self.refused_at = turns
+        return args
 
     def _control(self, name: str, args: dict) -> dict:
         """Tools that act on the call itself; they take effect after Maya's current turn is spoken."""

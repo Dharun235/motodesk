@@ -14,7 +14,7 @@ def content(**kw):
     return NS(tool_call=None, server_content=NS(**{**base, **kw}))
 
 
-def tool_call(name, **args):
+def tool_call(name, /, **args):
     return NS(tool_call=NS(function_calls=[types.FunctionCall(id="1", name=name, args=args)]), server_content=None)
 
 
@@ -93,6 +93,21 @@ def test_bad_tool_args_and_unstaffed_transfer_become_errors(monkeypatch):
     _, sent = run_call(monkeypatch, script, lambda call: call.say("hi"))
     results = [r for kind, r in sent if kind == "tool"]
     assert "error" in results[0][0] and "error" in results[1][0]
+
+
+def test_a_refused_booking_waits_for_the_caller_to_speak(monkeypatch):
+    ride = dict(name="Meena", bike="Bulbul", date="2999-01-04", slot="16:00")
+    script = [[
+        content(input_transcription=NS(text="A test ride, Saturday at 4.")),
+        tool_call("book_test_ride", **ride, caller_confirmed=False),
+        tool_call("book_test_ride", **ride, caller_confirmed=True),  # nobody has said yes in between
+        content(output_transcription=NS(text="Saturday at 4, is that right?")),
+        content(input_transcription=NS(text="Yes.")),
+        tool_call("book_test_ride", **ride, caller_confirmed=True),
+    ]]
+    _, sent = run_call(monkeypatch, script, lambda call: call.audio(b"\x00" * 320))
+    results = [r[0] for kind, r in sent if kind == "tool"]
+    assert "error" in results[0] and "error" in results[1] and results[2]["booking_id"]
 
 
 def test_browser_callers_are_not_offered_a_text():

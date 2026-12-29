@@ -99,9 +99,6 @@ function answered() {
   say(status);
   $('hangup').focus();
   $('plate').removeAttribute('href');
-  $('feed').replaceChildren();
-  receipts.length = 0;
-  speaking = null;
   $('asks').hidden = true;
   $('feed').hidden = false;
   say($('heading'), 'captions');
@@ -161,6 +158,9 @@ $('start').addEventListener('submit', async event => {
     const reply = await post('/talk/token');
     if (reply.status === 401) { $('ask').hidden = false; return idle('wrongPassword', true); }
     if (!reply.ok) return idle('busy', true);
+    $('feed').replaceChildren();  // before connecting: Maya's first words can arrive before the call is reported as answered
+    receipts.length = 0;
+    speaking = null;
     device = new Twilio.Device((await reply.json()).token, { codecPreferences: ['opus', 'pcmu'], closeProtection: true });
     device.on('error', failed);
     call = await device.connect();
